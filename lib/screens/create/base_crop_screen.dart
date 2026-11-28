@@ -72,10 +72,15 @@ class BaseCropScreen extends StatefulWidget {
     super.key,
     required this.image,
     required this.originalBytes,
+    this.squareOnly = false,
   });
 
   final ui.Image image;
   final Uint8List originalBytes;
+
+  /// A square crop and nothing else (the group mosaic space's main picture): no shape
+  /// chips, no orientation toggle.
+  final bool squareOnly;
 
   @override
   State<BaseCropScreen> createState() => _BaseCropScreenState();
@@ -90,7 +95,7 @@ class _BaseCropScreenState extends State<BaseCropScreen> {
   Size _stage = Size.zero;
 
   Rect? _crop; // stage coords
-  String _mode = 'free'; // 'original' | 'free' | preset id
+  late String _mode = widget.squareOnly ? '1x1' : 'free'; // 'original' | 'free' | preset id
   bool _portrait = true;
   bool _busy = false;
 
@@ -414,6 +419,12 @@ class _BaseCropScreenState extends State<BaseCropScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (widget.squareOnly)
+            Text(
+              'Square crop · drag the box to move · handles to resize · pinch to zoom.',
+              style: AppTypography.caption.copyWith(color: AppColors.textMuted),
+            )
+          else ...[
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
@@ -456,6 +467,7 @@ class _BaseCropScreenState extends State<BaseCropScreen> {
               ),
             ],
           ),
+          ],
         ],
       ),
     );

@@ -32,6 +32,22 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Group mosaic links (https://imagiastore.com/collab/<id>, also www. / studio., and with a
+                 language prefix) open the app when it is installed — verified against
+                 /.well-known/assetlinks.json on the site. Without the app they open the
+                 web page, where guests add photos without an account. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="imagiastore.com" />
+                <data android:host="www.imagiastore.com" />
+                <data android:host="studio.imagiastore.com" />
+                <data android:pathPrefix="/collab/" />
+                <data android:pathPattern="/.*/collab/.*" />
+            </intent-filter>
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="true" />
         </activity>
         <!-- flutter_web_auth_2: captures the imagia:// OAuth redirect from the
              system browser (Chrome Custom Tabs) for Google sign-in. -->

@@ -1,10 +1,9 @@
-import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/render_api.dart';
 import '../wordart/parse_texts.dart';
+import '../wordart/starter_words.dart';
 import '../wordart/wordart_renderer.dart';
 import '../services/haptics.dart';
 import '../services/notifications.dart';
@@ -197,7 +196,12 @@ class RenderController extends Notifier<RenderUiState> {
       final trueColor = s.wordartTrueColor;
       final saturate = trueColor ? 1.0 : s.wordartSaturate;
       final brightness = trueColor ? 1.0 : s.wordartBrightness;
-      final phraseList = phrases.isEmpty ? const ['WORD'] : phrases;
+      // No words of their own: the example words the preview showed (the studio adopts
+      // them as the user's words when export starts, so this is only a safety net).
+      final phraseList = phrases.isEmpty
+          ? usablePhrases(
+              parseTextPhrases(exampleWordsText, uppercase: studio.textUppercase))
+          : phrases;
       final caption = s.wordartCaption.trim();
       final titleColor = s.wordartTitleColor.trim();
       params = {
@@ -220,40 +224,30 @@ class RenderController extends Notifier<RenderUiState> {
       // Bake the layout in-app (identical to the preview) so the 10K export reproduces THIS
       // exact arrangement instead of re-packing on the server (which diverges by engine).
       try {
-        final img = base.thumbnail;
-        final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-        if (data != null) {
-          final sw = img.width, sh = img.height;
-          const previewLong = 1400.0; // must match wordart_preview._previewLong
-          final scale = previewLong / math.max(sw, sh);
-          final lw = (sw * scale).round(), lh = (sh * scale).round();
-          if (lw >= 2 && lh >= 2) {
-            final geo = await buildWordArtGeometryAsync(
-              data.buffer.asUint8List(),
-              sw,
-              sh,
-              lw.toDouble(),
-              lh.toDouble(),
-              WordArtParams(
-                phrases: phraseList,
-                density: s.wordartDensity,
-                rotation: s.wordartRotation,
-                contrast: s.wordartContrast,
-                palette: s.wordartPalette.round(),
-                ground: s.wordartGround,
-                vivid: s.wordartVivid,
-                empty: s.wordartEmpty,
-                coverage: s.wordartCoverage,
-                seedNonce: studio.wordartSeedNonce,
-                caption: caption,
-                captionColor: titleColor.isEmpty ? null : titleColor,
-                saturate: saturate,
-                brightness: brightness,
-                trueColor: trueColor,
-              ),
-            );
-            bakedLayout = wordArtLayoutJson(geo, lw, lh);
-          }
+        // Same sampling + layout size as the preview (wordArtSourceFromImage).
+        final src = await wordArtSourceFromImage(base.thumbnail);
+        if (src != null) {
+          final geo = await buildWordArtFromSource(
+            src,
+            WordArtParams(
+              phrases: phraseList,
+              density: s.wordartDensity,
+              rotation: s.wordartRotation,
+              contrast: s.wordartContrast,
+              palette: s.wordartPalette.round(),
+              ground: s.wordartGround,
+              vivid: s.wordartVivid,
+              empty: s.wordartEmpty,
+              coverage: s.wordartCoverage,
+              seedNonce: studio.wordartSeedNonce,
+              caption: caption,
+              captionColor: titleColor.isEmpty ? null : titleColor,
+              saturate: saturate,
+              brightness: brightness,
+              trueColor: trueColor,
+            ),
+          );
+          bakedLayout = wordArtLayoutJson(geo, src.w, src.h);
         }
       } catch (_) {
         /* baking failed — server will re-render from params */

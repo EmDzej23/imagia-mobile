@@ -9,6 +9,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/primary_button.dart';
 import '../../widgets/secondary_button.dart';
+import '../collab/collab_list_screen.dart' show startGroupMosaic;
 import 'base_crop_screen.dart';
 
 class SourcePickerScreen extends ConsumerWidget {
@@ -59,6 +60,13 @@ class SourcePickerScreen extends ConsumerWidget {
                 onPressed: base == null
                     ? null
                     : () => context.push('/create/tiles'),
+              ),
+              const SizedBox(height: AppSpacing.x2),
+              // Photos from a whole group: a link friends add theirs to (no account).
+              TextButton.icon(
+                onPressed: () => startGroupMosaic(context, ref),
+                icon: const Icon(Icons.groups_outlined, size: 18),
+                label: const Text('Collect photos from friends'),
               ),
               if (collageOn) ...[
                 const SizedBox(height: AppSpacing.x2),

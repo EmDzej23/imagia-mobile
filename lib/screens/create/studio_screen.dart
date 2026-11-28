@@ -45,11 +45,13 @@ import '../../widgets/sample_pack_sheet.dart';
 import '../../widgets/primary_button.dart';
 import '../../widgets/project_tips.dart';
 import '../../wordart/parse_texts.dart';
+import '../../wordart/starter_words.dart';
 import '../../wordart/wordart_renderer.dart' show suggestColorsFromRgba;
 import 'ancient_preview.dart';
 import '../../collage/collage_renderer.dart' show collageMaxPhotos, hexToColor;
 import 'collage_preview.dart';
 import 'wordart_preview.dart';
+import 'wordart_words_sheet.dart';
 import 'base_crop_screen.dart';
 import 'manage_tiles_screen.dart';
 import 'tile_crop_screen.dart';
@@ -101,10 +103,7 @@ const bool _showAdvancedWordart = false;
 /// "Empty space" is hidden for now (its default still applies). Flip to true to restore.
 const bool _showEmptySpace = false;
 
-/// Word art looks its best from about this many phrases; fewer reads repetitive.
-const int _wordsTarget = 8;
-
-/// Amber for word-art warnings (too-long phrase, words not applied yet).
+/// Amber for word-art warnings (too-long phrases, example words).
 const Color _warnColor = Color(0xFFF2D28B);
 
 class StudioScreen extends ConsumerStatefulWidget {
@@ -346,14 +345,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
   String? _highlightedTileId;
   Timer? _highlightTimer;
 
-  // Word-art phrases list is collapsible so a long list doesn't create a big
-  // scroll through the controls panel.
-  bool _wordsExpanded = true;
   /// "More settings" in the word-art panel (open by default, like the web).
   bool _wordMoreOpen = true;
-  /// Unapplied phrase edits (null = none) and the applied text they were made on.
-  String? _wordsDraft;
-  String _wordsDraftFor = '';
 
   // Tiles strip geometry (must match the ListView item + separator below).
   static const double _tileExtent = 56;
@@ -450,6 +443,16 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
     _controller.buildPlan();
   }
 
+  /// The "Your words" sheet. Whatever it holds when it closes goes into the picture.
+  Future<void> _openWordsSheet() async {
+    FocusScope.of(context).unfocus();
+    await showWordArtWordsSheet(
+      context,
+      value: ref.read(studioControllerProvider).textInput,
+      onApply: _controller.setTextInput,
+    );
+  }
+
   /// Word-art controls: phrases + type-look sliders. The word colours come from
   /// the photo (no picker) — the picture is composed entirely of the words; only
   /// the optional photo-title caption has its own colour choice. Preview + the
@@ -459,20 +462,14 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
     MosaicSettings settings,
     void Function(MosaicSettings) update,
   ) {
-    // Editing the chips only touches a local draft — re-packing the words is the
-    // expensive part, so it happens once, on "Show my words in the picture".
-    // Sliders stay live. A change from outside (project load) drops the draft.
-    if (studio.textInput != _wordsDraftFor) {
-      _wordsDraftFor = studio.textInput;
-      _wordsDraft = null;
-    }
-    final draft = _wordsDraft ?? studio.textInput;
-    final pendingWords = draft != studio.textInput;
-    final phraseCount = usablePhrases(parseTextPhrases(draft)).length;
+    final phrases = parseTextPhrases(studio.textInput);
+    final phraseCount = usablePhrases(phrases).length;
+    final tooLongCount = phrases.length - phraseCount;
     final trueColor = settings.wordartTrueColor;
     // Percent of the slider's own range, as the web shows it.
     String pct(double v, double min, double max) =>
         '${((v - min) / (max - min) * 100).round()}%';
+    const shownChips = 14;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -484,65 +481,110 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
           style: AppTypography.caption,
         ),
         const SizedBox(height: AppSpacing.x3),
-        InkWell(
-          onTap: () => setState(() => _wordsExpanded = !_wordsExpanded),
-          child: Row(
+        // "Your words" card: what the picture is written in, at a glance. All editing
+        // happens in the words sheet (one place, applied once when it closes).
+        Container(
+          padding: const EdgeInsets.all(AppSpacing.x3),
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(
+              color: phraseCount == 0
+                  ? _warnColor.withValues(alpha: 0.45)
+                  : AppColors.border,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Your words', style: AppTypography.label),
-              if (phraseCount > 0) ...[
-                const SizedBox(width: AppSpacing.x1),
-                Text('($phraseCount)', style: AppTypography.caption),
-              ],
-              const Spacer(),
-              Icon(
-                _wordsExpanded ? Icons.expand_less : Icons.expand_more,
-                size: 20,
-                color: AppColors.textSecondary,
+              Row(
+                children: [
+                  Text('Your words', style: AppTypography.label),
+                  if (phraseCount > 0) ...[
+                    const SizedBox(width: AppSpacing.x1),
+                    Text('($phraseCount)', style: AppTypography.caption),
+                  ],
+                  const Spacer(),
+                  Flexible(
+                    child: Text(
+                      phraseCount == 0
+                          ? 'Showing example words'
+                          : phraseCount >= wordsTarget
+                              ? '✓ Looking rich'
+                              : 'Add ${wordsTarget - phraseCount} more',
+                      textAlign: TextAlign.right,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.caption.copyWith(
+                        color: phraseCount >= wordsTarget
+                            ? AppColors.success
+                            : _warnColor,
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              if (phrases.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.x2),
+                Wrap(
+                  spacing: AppSpacing.x1 + 2,
+                  runSpacing: AppSpacing.x1 + 2,
+                  children: [
+                    for (final p in phrases.take(shownChips))
+                      _WordChip(text: p, tooLong: isPhraseTooLong(p)),
+                    if (phrases.length > shownChips)
+                      _WordChip(text: '+${phrases.length - shownChips} more'),
+                  ],
+                ),
+              ],
+              if (tooLongCount > 0) ...[
+                const SizedBox(height: AppSpacing.x2),
+                Text(
+                  tooLongCount == 1
+                      ? '1 phrase has more than $maxPhraseWords words and is left '
+                          'out of the picture (⚠).'
+                      : '$tooLongCount phrases have more than $maxPhraseWords '
+                          'words and are left out of the picture (⚠).',
+                  style: AppTypography.caption.copyWith(color: _warnColor),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.x3),
+              PrimaryButton(
+                label: phrases.isEmpty ? '✏️ Add your words' : '✏️ Edit words',
+                onPressed: _openWordsSheet,
+              ),
+              if (phrases.isEmpty) ...[
+                const SizedBox(height: AppSpacing.x3),
+                Text('…or start from a theme:', style: AppTypography.caption),
+                const SizedBox(height: AppSpacing.x2),
+                Wrap(
+                  spacing: AppSpacing.x2,
+                  runSpacing: AppSpacing.x2,
+                  children: [
+                    for (final theme in starterThemes)
+                      ActionChip(
+                        onPressed: () =>
+                            _controller.setTextInput(theme.words.join('\n')),
+                        label: Text(
+                          '${theme.emoji} ${theme.label}',
+                          style: AppTypography.caption
+                              .copyWith(color: AppColors.textPrimary),
+                        ),
+                        backgroundColor: AppColors.surface,
+                        side: const BorderSide(color: AppColors.border),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                  ],
+                ),
+              ] else if (phraseCount < wordsTarget) ...[
+                const SizedBox(height: AppSpacing.x2),
+                Text(
+                  'Tip: add their name — it makes the picture personal.',
+                  style: AppTypography.caption,
+                ),
+              ],
             ],
           ),
         ),
-        if (_wordsExpanded) ...[
-          const SizedBox(height: AppSpacing.x1),
-          Text(
-            "Ideas: their name, nicknames, places you've been, dates, song "
-            'lines, inside jokes.',
-            style: AppTypography.caption,
-          ),
-          const SizedBox(height: AppSpacing.x2),
-          _PhraseChipsField(
-            textInput: draft,
-            onChanged: (v) => setState(() => _wordsDraft = v),
-          ),
-          const SizedBox(height: AppSpacing.x2),
-          Text(
-            phraseCount >= _wordsTarget
-                ? '✓ $phraseCount words — looking rich'
-                : '$phraseCount of $_wordsTarget words — add '
-                      '${_wordsTarget - phraseCount} more for the best look',
-            style: AppTypography.caption.copyWith(
-              color: phraseCount >= _wordsTarget ? AppColors.success : _warnColor,
-            ),
-          ),
-          const SizedBox(height: AppSpacing.x2),
-          if (pendingWords) ...[
-            Text(
-              "Your new words aren't in the picture yet.",
-              style: AppTypography.caption.copyWith(color: _warnColor),
-            ),
-            const SizedBox(height: AppSpacing.x2),
-            PrimaryButton(
-              label: '✨ Show my words in the picture',
-              onPressed: () {
-                FocusScope.of(context).unfocus();
-                _controller.setTextInput(draft);
-              },
-            ),
-          ] else if (phraseCount > 0)
-            Center(
-              child: Text('Words applied', style: AppTypography.caption),
-            ),
-        ],
         const SizedBox(height: AppSpacing.x3),
         LabeledSlider(
           label: 'Word size',
@@ -1174,7 +1216,15 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
   }
 
   Future<void> _onExport(BuildContext context, bool canRender) async {
-    final mode = ref.read(studioControllerProvider).settings.mosaicMode;
+    final studio = ref.read(studioControllerProvider);
+    final mode = studio.settings.mosaicMode;
+    // Word art still showing the example words: make them the user's own words
+    // (saved with the project, listed in the card) so the file has exactly what the
+    // preview showed. Same phrases → the layout doesn't change. Same as the web.
+    if (mode == 'wordart' &&
+        usablePhrases(parseTextPhrases(studio.textInput)).isEmpty) {
+      _controller.setTextInput(exampleWordsText);
+    }
     trackFunnel(ref, 'download_click', mode: mode, meta: {'hasTokens': canRender});
     if (!canRender) {
       // No tokens: the paywall sheet (their design, what they get, one-tap purchase).
@@ -1306,6 +1356,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
         hiRes: _hiRes,
         tileRecolor: settings.tileRecolor,
         outputSaturation: settings.outputSaturation,
+        tintStrength: settings.tintStrength,
+        overlay: studio.base?.overlay,
       );
       _hrRecolor.request(
         plan: hrPlan,
@@ -1504,9 +1556,13 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
                                     ? WordArtPreview(
                                         base: studio.base!,
                                         params: wordartParamsFromState(studio),
-                                        placeholderWords: usablePhrases(
+                                        showingExampleWords: usablePhrases(
                                           parseTextPhrases(studio.textInput),
                                         ).isEmpty,
+                                        wordCount: usablePhrases(
+                                          parseTextPhrases(studio.textInput),
+                                        ).length,
+                                        onEditWords: _openWordsSheet,
                                       )
                                     : Center(
                                         child: Text(
@@ -1523,7 +1579,6 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
                                 // sharp tiles as the zoom needs them.
                                 ((settings.tileRecolor > 0 ||
                                             hasLook(plan.look)) &&
-                                        settings.tintStrength == 0 &&
                                         _hrRecolor.image != null)
                                     // Recoloured, and each cell on screen sharp
                                     // once rendered — pinch and drag only draw
@@ -1698,6 +1753,13 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
                           tip: projectTip,
                           onOpen: () => _openTips(projectTip),
                           onDismiss: () => _dismissTips(projectTip),
+                        ),
+                        const SizedBox(height: AppSpacing.x3),
+                      ],
+                      if (studio.liveLayout != null) ...[
+                        _LiveLayoutPill(
+                          studio: studio,
+                          onChanged: _controller.setLiveLayoutOn,
                         ),
                         const SizedBox(height: AppSpacing.x3),
                       ],
@@ -2080,186 +2142,84 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
   }
 }
 
-/// Chip-style phrase input for word art (mirrors the web PhraseChips). Existing
-/// phrases render as removable chips; a single-line field appends a new one.
-/// Enter adds + dismisses the keyboard; the "Add" button adds and keeps the
-/// keyboard up for rapid entry. Phrases are stored as a newline-joined blob in
-/// [textInput] (multi-word phrases are kept whole — the separator is the line).
-class _PhraseChipsField extends StatefulWidget {
-  const _PhraseChipsField({required this.textInput, required this.onChanged});
+/// Opened from a live group mosaic: the plan keeps the live arrangement (each photo in
+/// the cell the live screen gave it) unless switched to the studio's own matching.
+class _LiveLayoutPill extends StatelessWidget {
+  const _LiveLayoutPill({required this.studio, required this.onChanged});
 
-  final String textInput;
-  final ValueChanged<String> onChanged;
-
-  @override
-  State<_PhraseChipsField> createState() => _PhraseChipsFieldState();
-}
-
-class _PhraseChipsFieldState extends State<_PhraseChipsField> {
-  final TextEditingController _draft = TextEditingController();
-  final FocusNode _focus = FocusNode();
-  /// The last add was refused: a phrase had more than [maxPhraseWords] words.
-  bool _rejected = false;
-
-  // Same splitting as the renderer, so a project saved with a whole pasted list
-  // in one phrase shows as separate chips.
-  List<String> get _phrases => parseTextPhrases(widget.textInput);
-
-  void _add(String raw) {
-    final phrases = _phrases;
-    var added = false;
-    final tooLong = <String>[];
-    // A paste may hold a whole list ("a • b • c", one per line, …) — add each
-    // new, non-duplicate phrase. Too-long ones stay in the field to be shortened.
-    for (final s in splitPhrases(raw)) {
-      if (isPhraseTooLong(s)) {
-        tooLong.add(s);
-        continue;
-      }
-      if (phrases.any((p) => p.toLowerCase() == s.toLowerCase())) continue;
-      phrases.add(s);
-      added = true;
-    }
-    _draft.text = tooLong.join(' • ');
-    setState(() => _rejected = tooLong.isNotEmpty);
-    if (added) widget.onChanged(phrases.join('\n'));
-  }
-
-  void _removeAt(int i) {
-    final phrases = _phrases;
-    if (i < 0 || i >= phrases.length) return;
-    phrases.removeAt(i);
-    widget.onChanged(phrases.join('\n'));
-  }
-
-  @override
-  void dispose() {
-    _draft.dispose();
-    _focus.dispose();
-    super.dispose();
-  }
+  final StudioState studio;
+  final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final phrases = _phrases;
-    final tooLongCount = phrases.where(isPhraseTooLong).length;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        if (phrases.isNotEmpty) ...[
-          Wrap(
-            spacing: AppSpacing.x2,
-            runSpacing: AppSpacing.x2,
-            children: [
-              for (var i = 0; i < phrases.length; i++)
-                // Too-long phrases (older projects) stay listed but crossed out —
-                // they're left out of the picture.
-                isPhraseTooLong(phrases[i])
-                    ? Chip(
-                        avatar: const Icon(
-                          Icons.warning_amber_rounded,
-                          size: 15,
-                          color: _warnColor,
-                        ),
-                        label: Text(
-                          phrases[i],
-                          style: AppTypography.caption.copyWith(
-                            color: _warnColor,
-                            decoration: TextDecoration.lineThrough,
-                          ),
-                        ),
-                        onDeleted: () => _removeAt(i),
-                        deleteIcon: const Icon(Icons.close, size: 15),
-                        materialTapTargetSize:
-                            MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.compact,
-                        backgroundColor: AppColors.background,
-                        side: BorderSide(
-                          color: _warnColor.withValues(alpha: 0.5),
-                        ),
-                      )
-                    : Chip(
-                        label: Text(phrases[i], style: AppTypography.caption),
-                        onDeleted: () => _removeAt(i),
-                        deleteIcon: const Icon(Icons.close, size: 15),
-                        materialTapTargetSize:
-                            MaterialTapTargetSize.shrinkWrap,
-                        visualDensity: VisualDensity.compact,
-                        backgroundColor: AppColors.background,
-                        side: const BorderSide(color: AppColors.border),
-                      ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.x2),
-        ],
-        if (tooLongCount > 0) ...[
-          Text(
-            tooLongCount == 1
-                ? '1 phrase has more than $maxPhraseWords words and is left out '
-                      'of the picture (⚠). Shorten or remove it.'
-                : '$tooLongCount phrases have more than $maxPhraseWords words '
-                      'and are left out of the picture (⚠). Shorten or remove them.',
-            style: AppTypography.caption.copyWith(color: _warnColor),
-          ),
-          const SizedBox(height: AppSpacing.x2),
-        ],
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _draft,
-                focusNode: _focus,
-                onChanged: (_) {
-                  if (_rejected) setState(() => _rejected = false);
-                },
-                textInputAction: TextInputAction.done,
-                textCapitalization: TextCapitalization.sentences,
-                style: AppTypography.body,
-                // Enter adds AND lets the keyboard close (single line, no re-focus).
-                onSubmitted: _add,
-                decoration: InputDecoration(
-                  hintText: phrases.isEmpty
-                      ? 'Type a word or phrase…'
-                      : 'Add another…',
-                  isDense: true,
-                  filled: true,
-                  fillColor: AppColors.background,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                    borderSide: const BorderSide(color: AppColors.border),
-                  ),
-                ),
-              ),
+    final on = studio.liveLayoutOn;
+    final String note;
+    if (!on) {
+      note = 'Off: the studio matches the photos itself.';
+    } else if (studio.liveLayoutMismatch) {
+      note = 'Paused — the layout or detail changed, so the grid no longer matches '
+          'the live mosaic.';
+    } else if (studio.liveLayoutEmpty > 0) {
+      note = '${studio.liveLayoutEmpty} empty spot${studio.liveLayoutEmpty == 1 ? '' : 's'} '
+          'stay${studio.liveLayoutEmpty == 1 ? 's' : ''} empty, as on the live screen.';
+    } else {
+      note = 'Every photo stays where the live mosaic put it.';
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.x3, AppSpacing.x2, AppSpacing.x1, AppSpacing.x2),
+      decoration: BoxDecoration(
+        color: AppColors.background,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.bolt_outlined, size: 20, color: AppColors.accent),
+          const SizedBox(width: AppSpacing.x2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Live layout', style: AppTypography.label),
+                Text(note, style: AppTypography.caption),
+              ],
             ),
-            const SizedBox(width: AppSpacing.x2),
-            OutlinedButton(
-              // Add keeps focus so several can be entered without re-tapping.
-              onPressed: () {
-                _add(_draft.text);
-                _focus.requestFocus();
-              },
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.accent,
-                side: const BorderSide(color: AppColors.border),
-                minimumSize: const Size(0, 46),
-              ),
-              child: const Text('Add'),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.x1),
-        Text(
-          _rejected
-              ? 'A phrase can have at most $maxPhraseWords words — shorten it '
-                    'and add again.'
-              : 'Up to $maxPhraseWords words per phrase · paste a list (one per '
-                    'line or a • b • c)',
-          style: AppTypography.caption.copyWith(
-            color: _rejected ? _warnColor : null,
           ),
+          Switch(value: on, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
+
+/// One read-only chip in the "Your words" card (editing lives in the words sheet).
+class _WordChip extends StatelessWidget {
+  const _WordChip({required this.text, this.tooLong = false});
+
+  final String text;
+  final bool tooLong;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 220),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: tooLong ? _warnColor.withValues(alpha: 0.5) : AppColors.border,
         ),
-      ],
+      ),
+      child: Text(
+        tooLong ? '⚠ $text' : text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: AppTypography.caption.copyWith(
+          color: tooLong ? _warnColor : AppColors.textPrimary,
+          decoration: tooLong ? TextDecoration.lineThrough : null,
+        ),
+      ),
     );
   }
 }

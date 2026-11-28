@@ -82,6 +82,14 @@ class PushService {
       );
       return;
     }
+    // Someone added photos to the user's group mosaic, or invited them to one → that space.
+    final shareId = message.data['shareId'];
+    if ((type == 'collab_upload' || type == 'collab_invite') &&
+        shareId is String &&
+        shareId.isNotEmpty) {
+      rootNavigatorKey.currentContext?.push('/collab/$shareId');
+      return;
+    }
     rootNavigatorKey.currentContext?.push('/preview');
   }
 }

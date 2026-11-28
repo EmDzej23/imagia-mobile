@@ -28,7 +28,11 @@ class MosaicInspector extends StatefulWidget {
     required this.sharperTiles,
     required this.cmPerLogicalPx,
     this.printCm = 80,
+    this.words = false,
   });
+
+  /// Word art: the captions speak of words, not photos (same as the web's wholeInfoWords).
+  final bool words;
 
   /// The plan's base size (the coordinate space [bake] takes).
   final Size planSize;
@@ -181,7 +185,9 @@ class _MosaicInspectorState extends State<MosaicInspector> {
     final dims = f == null ? 'full-resolution' : '${_fmt(f.width)} × ${_fmt(f.height)} px';
     final dpi = (_fileLong / (widget.printCm / 2.54)).round();
     final info = switch (_mode) {
-      _Mode.whole => 'Your file: $dims. Every tile is one of your photos.',
+      _Mode.whole => widget.words
+          ? 'Your file: $dims. Every word stays sharp — zoom in anywhere.'
+          : 'Your file: $dims. Every tile is one of your photos.',
       _Mode.print =>
         'Real size on a ${widget.printCm.round()} cm print (roughly; it depends on your screen) — $dpi dpi, so it stays sharp even up close.',
       _Mode.pixels => '100%: one pixel of your $dims file on each screen pixel — the deepest zoom the file has.',

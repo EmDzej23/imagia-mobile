@@ -71,6 +71,12 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
   HiResTiles? _hr;
   /// The exact pixel size of the paid file, once known (shown instead of "full resolution").
   Size? _exportSize;
+  /// Word art: the layout the export bakes (vector words — the inspector redraws any
+  /// window of it sharp), once packed. Its layout size is known up front.
+  WordArtGeometry? _waGeo;
+  Size? _waLayout;
+  /// Word art has no photos to sharpen later; the inspector still wants a listenable.
+  final ValueNotifier<int> _noSharper = ValueNotifier(0);
 
   @override
   void initState() {
@@ -79,6 +85,11 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
     _mode = s.settings.mosaicMode;
     _wordArt = _mode == 'wordart';
     _photo = !_wordArt && s.plan != null && _mode != 'collage';
+    final thumb = s.base?.thumbnail;
+    if (_wordArt && thumb != null) {
+      final k = wordartLayoutLong / math.max(thumb.width, thumb.height);
+      _waLayout = Size((thumb.width * k).roundToDouble(), (thumb.height * k).roundToDouble());
+    }
     trackFunnel(ref, 'purchase_modal_shown', mode: _mode);
     if (_photo) {
       final ctl = ref.read(studioControllerProvider.notifier);
@@ -100,6 +111,7 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
   void dispose() {
     _sub?.cancel();
     _hr?.dispose();
+    _noSharper.dispose();
     if (!_paid) trackFunnel(ref, 'purchase_modal_closed', mode: _mode);
     super.dispose();
   }
@@ -166,27 +178,28 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
     );
   }
 
+  /// A window of the word art (layout px), drawn sharp from the vector layout.
+  Future<ui.Image?> _bakeWordArtWindow(Rect win, int outW, int outH) async {
+    final geo = _waGeo, size = _waLayout;
+    if (geo == null || size == null) return null;
+    return renderWordArtCrop(geo, size.width.round(), size.height.round(), win, outW, outH);
+  }
+
   /// The word art exactly as the preview lays it out (same inputs as the export bake).
   Future<ui.Image?> _renderWordArt(double longSide) async {
     final studio = ref.read(studioControllerProvider);
     final base = studio.base;
     if (base == null) return null;
-    final img = base.thumbnail;
-    final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-    if (data == null) return null;
-    final sw = img.width, sh = img.height;
-    const previewLong = 1400.0; // must match wordart_preview._previewLong
-    final scale = previewLong / math.max(sw, sh);
-    final lw = (sw * scale).round(), lh = (sh * scale).round();
-    if (lw < 2 || lh < 2) return null;
-    final geo = await buildWordArtGeometryAsync(
-      data.buffer.asUint8List(),
-      sw,
-      sh,
-      lw.toDouble(),
-      lh.toDouble(),
-      wordartParamsFromState(studio),
-    );
+    // Same sampling + layout size as the studio preview and the export bake.
+    final src = await wordArtSourceFromImage(base.thumbnail);
+    if (src == null) return null;
+    final lw = src.w, lh = src.h;
+    final geo = await buildWordArtFromSource(src, wordartParamsFromState(studio));
+    if (mounted) {
+      setState(() => _waGeo = geo);
+      // A zoomed view opened before the words were packed: draw it now.
+      _noSharper.value++;
+    }
     final k = longSide / math.max(lw, lh);
     return renderWordArtCrop(
       geo,
@@ -392,6 +405,19 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
               bake: _bakeWindow,
               sharperTiles: _hr!.version,
               cmPerLogicalPx: _cmPerLogicalPx,
+            ),
+          ] else if (_wordArt && _waLayout != null) ...[
+            // Same "look before you buy" view as the web popup now has for word art:
+            // whole picture, real-size print patch, 100% pixels of the 10K file.
+            const SizedBox(height: AppSpacing.x4),
+            MosaicInspector(
+              planSize: _waLayout!,
+              fileSize: _exportSize,
+              whole: _preview,
+              bake: _bakeWordArtWindow,
+              sharperTiles: _noSharper,
+              cmPerLogicalPx: _cmPerLogicalPx,
+              words: true,
             ),
           ] else if (rich) ...[
             const SizedBox(height: AppSpacing.x4),

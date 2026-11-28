@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -8,12 +7,13 @@ import 'package:flutter/material.dart';
 import '../../wordart/wordart_renderer.dart';
 import '../../state/studio_controller.dart';
 import '../../wordart/parse_texts.dart';
+import '../../wordart/starter_words.dart';
 import '../../theme/app_colors.dart';
 import 'loupe_preview.dart';
 
-/// Long side (px) the word-art preview is rasterised at. The packing cost is
-/// ~flat in resolution (min word size scales with the long side), so this is a
-/// legibility/quality choice — kept high so the tap-to-zoom loupe stays crisp.
+/// Long side (px) the word-art preview BITMAP is rasterised at. The words are laid out
+/// at [wordartLayoutLong] (2400, like the web) and drawn scaled down into this; the
+/// zoom re-renders the visible window sharp from the geometry anyway.
 const double _previewLong = 1400;
 
 /// Live word-art preview. Samples the base once, then — debounced on any
@@ -24,23 +24,35 @@ class WordArtPreview extends StatefulWidget {
     super.key,
     required this.base,
     required this.params,
-    this.placeholderWords = false,
+    this.showingExampleWords = false,
+    this.wordCount = 0,
+    this.onEditWords,
   });
 
   final BaseImage base;
   final WordArtParams params;
 
-  /// No words added yet — the picture is drawn from a placeholder. Say so, or it
-  /// reads as what word art looks like.
-  final bool placeholderWords;
+  /// No words of their own yet — the picture shows the example words. The button on
+  /// the picture says so and opens the words sheet.
+  final bool showingExampleWords;
+
+  /// How many of their own words the picture uses (shown on the button).
+  final int wordCount;
+
+  /// Opens the "Your words" sheet. Null = no button.
+  final VoidCallback? onEditWords;
 
   @override
   State<WordArtPreview> createState() => _WordArtPreviewState();
 }
 
 class _WordArtPreviewState extends State<WordArtPreview> {
-  Uint8List? _rgba;
-  int _sw = 0, _sh = 0, _w = 0, _h = 0;
+  /// The sampled base + layout size ([_w]×[_h], 2400 on the long side).
+  WordArtSource? _src;
+  int _w = 0, _h = 0;
+
+  /// The bitmap's size ([_previewLong] on the long side).
+  int _rw = 0, _rh = 0;
   ui.Image? _image;
 
   /// Kept so the loupe can re-render a crop at device resolution. Geometry is small
@@ -60,7 +72,7 @@ class _WordArtPreviewState extends State<WordArtPreview> {
   void didUpdateWidget(WordArtPreview old) {
     super.didUpdateWidget(old);
     if (old.base != widget.base) {
-      _rgba = null;
+      _src = null;
       _load();
     } else if (old.params != widget.params) {
       _scheduleBuild();
@@ -68,15 +80,15 @@ class _WordArtPreviewState extends State<WordArtPreview> {
   }
 
   Future<void> _load() async {
-    final img = widget.base.thumbnail;
-    final data = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
-    if (!mounted || data == null) return;
-    _rgba = data.buffer.asUint8List();
-    _sw = img.width;
-    _sh = img.height;
-    final scale = _previewLong / math.max(_sw, _sh);
-    _w = (_sw * scale).round();
-    _h = (_sh * scale).round();
+    final base = widget.base;
+    final src = await wordArtSourceFromImage(base.thumbnail);
+    if (!mounted || src == null || base != widget.base) return;
+    _src = src;
+    _w = src.w;
+    _h = src.h;
+    final k = _previewLong / math.max(_w, _h);
+    _rw = math.max(1, (_w * k).round());
+    _rh = math.max(1, (_h * k).round());
     _build();
   }
 
@@ -87,19 +99,19 @@ class _WordArtPreviewState extends State<WordArtPreview> {
   }
 
   Future<void> _build() async {
-    final rgba = _rgba;
-    if (rgba == null || _w < 2 || _h < 2) return;
+    final src = _src;
+    if (src == null || _w < 2 || _h < 2) return;
     if (!_building) setState(() => _building = true);
     final token = ++_token;
-    final geo = await buildWordArtGeometryAsync(
-      rgba,
-      _sw,
-      _sh,
-      _w.toDouble(),
-      _h.toDouble(),
-      widget.params,
+    final geo = await buildWordArtFromSource(src, widget.params);
+    final img = await renderWordArtCrop(
+      geo,
+      _w,
+      _h,
+      ui.Rect.fromLTWH(0, 0, _w.toDouble(), _h.toDouble()),
+      _rw,
+      _rh,
     );
-    final img = await renderWordArtImage(geo, _w, _h);
     if (!mounted || token != _token) {
       img.dispose();
       return;
@@ -132,37 +144,23 @@ class _WordArtPreviewState extends State<WordArtPreview> {
                 image: img,
                 cropRenderer: _geo == null
                     ? null
-                    : (crop, outW, outH) =>
-                          renderWordArtCrop(_geo!, _w, _h, crop, outW, outH),
-              ),
-            if (widget.placeholderWords && img != null && !_building)
-              Positioned(
-                left: 12,
-                right: 12,
-                top: 12,
-                child: IgnorePointer(
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xCC0A0B0F),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0x4DF2D28B)),
-                    ),
-                    child: const Text(
-                      'These are placeholder words — add yours in the panel to '
-                      'make it personal.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Color(0xFFF7E7C0),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ),
+                    // The loupe's crop is in BITMAP px; the geometry is in layout px.
+                    : (crop, outW, outH) {
+                        final k = _w / _rw;
+                        return renderWordArtCrop(
+                          _geo!,
+                          _w,
+                          _h,
+                          ui.Rect.fromLTWH(
+                            crop.left * k,
+                            crop.top * k,
+                            crop.width * k,
+                            crop.height * k,
+                          ),
+                          outW,
+                          outH,
+                        );
+                      },
               ),
             if (img == null || _building)
               Container(
@@ -183,6 +181,23 @@ class _WordArtPreviewState extends State<WordArtPreview> {
                   ),
                 ),
               ),
+            // Last, so it stays tappable over the "Arranging words…" veil.
+            if (widget.onEditWords != null && img != null)
+              // Bottom-left: the studio puts "Pinch to zoom" top-left and the
+              // full-screen button bottom-right.
+              Positioned(
+                left: 8,
+                bottom: 8,
+                right: 56,
+                child: Align(
+                  alignment: Alignment.bottomLeft,
+                  child: _WordsButton(
+                    example: widget.showingExampleWords,
+                    count: widget.wordCount,
+                    onTap: widget.onEditWords!,
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -195,12 +210,19 @@ class _WordArtPreviewState extends State<WordArtPreview> {
 /// the old text mode did).
 WordArtParams wordartParamsFromState(StudioState studio) {
   final s = studio.settings;
-  final phrases = usablePhrases(
+  final own = usablePhrases(
     parseTextPhrases(studio.textInput, uppercase: studio.textUppercase),
   );
+  // No words of their own yet: the example words (the web does the same), never a
+  // picture made of "WORD". Export adopts them as the user's words first.
+  final phrases = own.isNotEmpty
+      ? own
+      : usablePhrases(
+          parseTextPhrases(exampleWordsText, uppercase: studio.textUppercase),
+        );
   final titleColor = s.wordartTitleColor.trim();
   return WordArtParams(
-    phrases: phrases.isEmpty ? const ['WORD'] : phrases,
+    phrases: phrases,
     palette: s.wordartPalette.round(),
     density: s.wordartDensity,
     rotation: s.wordartRotation,
@@ -216,4 +238,65 @@ WordArtParams wordartParamsFromState(StudioState studio) {
     brightness: s.wordartTrueColor ? 1 : s.wordartBrightness,
     trueColor: s.wordartTrueColor,
   );
+}
+
+/// The button on the picture: amber "These are example words — add yours" while the
+/// example words show, else a quiet "Words (N)". Opens the words sheet.
+class _WordsButton extends StatelessWidget {
+  const _WordsButton({
+    required this.example,
+    required this.count,
+    required this.onTap,
+  });
+
+  final bool example;
+  final int count;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const amber = Color(0xFFF2D28B);
+    return Material(
+      color: example ? const Color(0xE62A2110) : const Color(0xCC0A0B0F),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(
+          color: example
+              ? amber.withValues(alpha: 0.6)
+              : const Color(0x33FFFFFF),
+        ),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.edit_outlined,
+                size: 15,
+                color: example ? amber : Colors.white70,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  example
+                      ? 'These are example words — add yours'
+                      : 'Words ($count)',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: example ? const Color(0xFFF7E7C0) : Colors.white,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

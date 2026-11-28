@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'screens/account/account_screen.dart';
+import 'screens/collab/collab_list_screen.dart';
+import 'screens/collab/collab_space_screen.dart';
 import 'screens/auth/sign_in_screen.dart';
 import 'screens/auth/sign_up_screen.dart';
 import 'screens/create/export_screen.dart';
@@ -30,6 +32,18 @@ class _AuthRefresh extends ChangeNotifier {
 /// drive navigation.
 final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
 
+/// A collab link that opened the app (universal / app link) before the user was
+/// signed in — taken once they are.
+String? _pendingLink;
+
+/// `/collab/<id>`, also with the web's language prefix (`/sr/collab/<id>`) and the
+/// event-screen suffix (`/collab/<id>/live`) → the app's `/collab/<id>`. Null if
+/// [path] isn't a collab link.
+String? _collabLocation(String path) {
+  final m = RegExp(r'^/(?:[a-z]{2}/)?collab/([A-Za-z0-9_-]{4,64})(?:/live)?/?$').firstMatch(path);
+  return m == null ? null : '/collab/${m.group(1)}';
+}
+
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = _AuthRefresh(ref);
 
@@ -42,13 +56,23 @@ final routerProvider = Provider<GoRouter>((ref) {
       final loc = state.matchedLocation;
       final onAuthRoute = loc == '/sign-in' || loc == '/sign-up';
 
+      // A collab link from outside (https://…/collab/<id>, any language prefix).
+      final collab = _collabLocation(state.uri.path);
+      if (collab != null && collab != state.uri.path) return collab;
+      if (collab != null && status != AuthStatus.signedIn) _pendingLink = collab;
+
       switch (status) {
         case AuthStatus.unknown:
           return loc == '/splash' ? null : '/splash';
         case AuthStatus.signedOut:
           return onAuthRoute ? null : '/sign-in';
         case AuthStatus.signedIn:
-          return (onAuthRoute || loc == '/splash') ? '/' : null;
+          if (onAuthRoute || loc == '/splash') {
+            final next = _pendingLink;
+            _pendingLink = null;
+            return next ?? '/';
+          }
+          return null;
       }
     },
     routes: [
@@ -74,6 +98,12 @@ final routerProvider = Provider<GoRouter>((ref) {
           builder: (_, _) => const WallArtScreen()),
       GoRoute(path: '/downloads', builder: (_, _) => const DownloadsScreen()),
       GoRoute(path: '/account', builder: (_, _) => const AccountScreen()),
+      GoRoute(path: '/collab', builder: (_, _) => const CollabListScreen()),
+      GoRoute(
+        path: '/collab/:shareId',
+        builder: (_, state) =>
+            CollabSpaceScreen(shareId: state.pathParameters['shareId']!),
+      ),
       GoRoute(
         path: '/preview',
         builder: (_, state) =>

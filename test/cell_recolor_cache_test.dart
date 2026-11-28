@@ -11,7 +11,9 @@ import 'package:imagia_mobile/mosaic/types.dart';
 /// cell in the whole-mosaic picture (bakeMosaicWindow) — otherwise cells would visibly
 /// change as they sharpen.
 void main() {
-  testWidgets('cell copies match the whole-mosaic render', (tester) async {
+  // Untinted, and with the default tint veil (0.23) drawn from the blurred photo.
+  for (final tint in [0.0, 0.23]) {
+  testWidgets('cell copies match the whole-mosaic render (tint $tint)', (tester) async {
     await tester.runAsync(() async {
       Future<ui.Image> gradient(int seed) async {
         final rec = ui.PictureRecorder();
@@ -28,6 +30,8 @@ void main() {
       }
 
       final tiles = {for (var i = 0; i < 4; i++) 't$i': await gradient(i)};
+      // A low-res stand-in for the blurred base photo, stretched over the mosaic.
+      final overlay = await gradient(3);
       final grid = Float64List(75);
       for (var i = 0; i < 75; i++) {
         grid[i] = (i * 37 % 255).toDouble();
@@ -66,12 +70,15 @@ void main() {
         outH: 256,
         tileRecolor: 1,
         outputSaturation: 1.2,
+        tintStrength: tint,
+        overlay: overlay,
       ))!;
       final wholePx = (await whole.toByteData(format: ui.ImageByteFormat.rawRgba))!;
 
       final cache = CellRecolorCache();
       cache.configure(
-          plan: plan, tileImages: tiles, hiRes: null, tileRecolor: 1, outputSaturation: 1.2);
+          plan: plan, tileImages: tiles, hiRes: null, tileRecolor: 1, outputSaturation: 1.2,
+          tintStrength: tint, overlay: overlay);
       for (var i = 0; i < 4; i++) {
         cache.want(i, 128);
       }
@@ -103,4 +110,5 @@ void main() {
       cache.dispose();
     });
   });
+  }
 }

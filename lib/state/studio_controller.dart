@@ -19,6 +19,7 @@ import '../services/image_service.dart';
 import '../mosaic/tile_recolor.dart' show setTileColorGrid, tileColorGridOf;
 import '../services/tile_analysis_cache.dart';
 import 'auth_controller.dart';
+import 'features_providers.dart';
 import 'library_providers.dart';
 import '../core/friendly_error.dart';
 
@@ -99,6 +100,10 @@ class StudioState {
     this.ancientSeedNonce = 0,
     this.wordartSeedNonce = 0,
     this.tileCrops = const {},
+    this.liveLayout,
+    this.liveLayoutOn = true,
+    this.liveLayoutEmpty = 0,
+    this.liveLayoutMismatch = false,
   });
 
   final BaseImage? base;
@@ -136,6 +141,19 @@ class StudioState {
   /// When set, Save updates this project instead of creating a new one.
   final String? currentProjectId;
 
+  /// A live group mosaic's layout (Finish & export from a live space): which photo
+  /// the live screen put in each cell. While [liveLayoutOn], the plan keeps exactly
+  /// that arrangement (the web's `pinToLiveLayout`); empty live spots stay empty.
+  final LiveLayout? liveLayout;
+  final bool liveLayoutOn;
+
+  /// Cells the live mosaic never filled (left empty in the plan).
+  final int liveLayoutEmpty;
+
+  /// The studio's grid no longer matches the live one (mode / detail changed), so
+  /// the plan is the studio's own matching.
+  final bool liveLayoutMismatch;
+
   bool get canPlan => base != null && tiles.isNotEmpty;
 
   Map<String, ui.Image> get tileImages =>
@@ -161,6 +179,10 @@ class StudioState {
     int? ancientSeedNonce,
     int? wordartSeedNonce,
     Map<String, TileCrop>? tileCrops,
+    Object? liveLayout = _noChange,
+    bool? liveLayoutOn,
+    int? liveLayoutEmpty,
+    bool? liveLayoutMismatch,
   }) {
     return StudioState(
       base: base ?? this.base,
@@ -184,6 +206,10 @@ class StudioState {
       ancientSeedNonce: ancientSeedNonce ?? this.ancientSeedNonce,
       wordartSeedNonce: wordartSeedNonce ?? this.wordartSeedNonce,
       tileCrops: tileCrops ?? this.tileCrops,
+      liveLayout: liveLayout == _noChange ? this.liveLayout : liveLayout as LiveLayout?,
+      liveLayoutOn: liveLayoutOn ?? this.liveLayoutOn,
+      liveLayoutEmpty: liveLayoutEmpty ?? this.liveLayoutEmpty,
+      liveLayoutMismatch: liveLayoutMismatch ?? this.liveLayoutMismatch,
     );
   }
 
@@ -252,7 +278,24 @@ class StudioController extends Notifier<StudioState> {
       _debounce?.cancel();
       _autoSave?.cancel();
     });
+    unawaited(Future.microtask(_loadNewProjectDefaults));
     return StudioState(settings: defaultSettings());
+  }
+
+  /// The admin's default tint for new projects. Also applied to the studio as it is
+  /// now, if nothing has been started or restored in it yet (no photo, no photos, no
+  /// project opened) and it still has the built-in tint. Unreachable server = built-in.
+  Future<void> _loadNewProjectDefaults() async {
+    final tint = await ref.read(featuresApiProvider).defaultTintStrength();
+    if (tint == null) return;
+    newProjectTintStrength = tint;
+    final s = state;
+    if (_restoreToken == 0 &&
+        s.base == null &&
+        s.tiles.isEmpty &&
+        s.settings.tintStrength == builtInTintStrength) {
+      state = s.copyWith(settings: s.settings.copyWith(tintStrength: tint));
+    }
   }
 
   ImageService get _images => ref.read(imageServiceProvider);
@@ -689,12 +732,46 @@ class StudioController extends Notifier<StudioState> {
       // The engine knows nothing about crops (they do not affect matching), so the
       // fresh plan is handed the current ones before it reaches the painters.
       plan.tileCrops = state.tileCrops;
-      state = state.copyWith(plan: plan, isPlanning: false);
+      final pin = _pinToLiveLayout(plan);
+      state = state.copyWith(
+        plan: pin.plan,
+        isPlanning: false,
+        liveLayoutEmpty: pin.empty,
+        liveLayoutMismatch: pin.mismatch,
+      );
       _scheduleAutoSave();
     } catch (e) {
       if (token != _planToken) return;
       state = state.copyWith(isPlanning: false, planIsDraft: false, error: friendlyError(e, fallback: "Couldn't build the preview. Please try again."));
     }
+  }
+
+  // ── Live group mosaic layout ───────────────────────────────────────────────
+
+  /// Use a live space's arrangement for the open project (Finish & export). Fetches
+  /// `GET /api/projects/{id}/live-layout`; re-plans when it arrives.
+  Future<void> useLiveLayout(Future<LiveLayout?> fetch) async {
+    final projectId = state.currentProjectId;
+    final layout = await fetch;
+    if (layout == null || state.currentProjectId != projectId) return;
+    state = state.copyWith(liveLayout: layout, liveLayoutOn: true);
+    if (state.plan != null && !state.isRestoring) buildPlan();
+  }
+
+  void setLiveLayoutOn(bool on) {
+    if (state.liveLayout == null || on == state.liveLayoutOn) return;
+    state = state.copyWith(liveLayoutOn: on);
+    buildPlan();
+  }
+
+  /// The web studio's `pinToLiveLayout`: the plan (same mode + density give the
+  /// identical grid) gets, in each cell, the photo the live mosaic placed there;
+  /// cells it never filled are dropped. Unchanged when off or when the grids differ.
+  ({SlimMosaicPlan plan, int empty, bool mismatch}) _pinToLiveLayout(SlimMosaicPlan plan) {
+    final live = state.liveLayout;
+    if (live == null || !state.liveLayoutOn) return (plan: plan, empty: 0, mismatch: false);
+    return pinPlanToLiveLayout(plan, live,
+        mode: state.settings.mosaicMode, tileIds: {for (final t in state.tiles) t.id});
   }
 
   /// Persists the project a short while after the latest plan build, so the
@@ -824,7 +901,9 @@ class StudioController extends Notifier<StudioState> {
         return;
       }
       final p = detail.data!;
-      final settings = p.settings ?? state.settings;
+      // No (readable) settings — e.g. a group mosaic's project, created empty: the
+      // new-project defaults, never whatever the studio happened to have open before.
+      final settings = p.settings ?? defaultSettings();
 
       BaseImage? base;
       if (p.baseImageUrl != null) {
@@ -994,3 +1073,65 @@ final canRenderTilelessProvider = Provider<bool>((ref) {
   final base = ref.watch(studioControllerProvider).base;
   return base != null && (AppConfig.freeRenders || tokens > 0);
 });
+
+
+/// The web studio's `pinToLiveLayout`: in each cell of [plan] (same mode + density
+/// give the identical grid), the photo the live mosaic placed there; cells it never
+/// filled (or whose photo isn't in the library) are dropped. Unchanged, with
+/// `mismatch`, when the grids differ.
+({SlimMosaicPlan plan, int empty, bool mismatch}) pinPlanToLiveLayout(
+  SlimMosaicPlan plan,
+  LiveLayout live, {
+  required String mode,
+  required Set<String> tileIds,
+}) {
+  if (mode != live.mode || plan.placements.length != live.cols * live.rows) {
+    return (plan: plan, empty: 0, mismatch: true);
+  }
+  final cw = plan.baseWidth / live.cols, ch = plan.baseHeight / live.rows;
+  final kept = <SlimPlacement>[];
+  var empty = 0;
+  for (final p in plan.placements) {
+    final col = ((p.x + p.width / 2) / cw).floor().clamp(0, live.cols - 1);
+    final row = ((p.y + p.height / 2) / ch).floor().clamp(0, live.rows - 1);
+    final tileId = live.cells[row * live.cols + col];
+    if (tileId == null || !tileIds.contains(tileId)) {
+      empty++;
+      continue;
+    }
+    p.tileId = tileId;
+    kept.add(p);
+  }
+  plan.placements = kept;
+  return (plan: plan, empty: empty, mismatch: false);
+}
+
+/// A live group mosaic's arrangement: grid + the studio tile id in each cell.
+class LiveLayout {
+  const LiveLayout({
+    required this.mode,
+    required this.cols,
+    required this.rows,
+    required this.cells,
+  });
+
+  final String mode;
+  final int cols, rows;
+
+  /// cell index (row-major) → tile id ([stableTileIdFromUrl] of the photo's blob).
+  final Map<int, String> cells;
+
+  static LiveLayout? fromJson(Map<String, dynamic>? j) {
+    if (j == null) return null;
+    final cols = (j['cols'] as num?)?.toInt() ?? 0, rows = (j['rows'] as num?)?.toInt() ?? 0;
+    final mode = j['mode'];
+    if (cols <= 0 || rows <= 0 || mode is! String) return null;
+    final cells = <int, String>{};
+    for (final c in (j['cells'] as List? ?? const [])) {
+      if (c is List && c.length >= 2 && c[0] is num && c[1] is String) {
+        cells[(c[0] as num).toInt()] = stableTileIdFromUrl(c[1] as String);
+      }
+    }
+    return LiveLayout(mode: mode, cols: cols, rows: rows, cells: cells);
+  }
+}

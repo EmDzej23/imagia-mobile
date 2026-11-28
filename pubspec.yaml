@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.10.15+63
+version: 1.11.0+66
 
 environment:
   sdk: ^3.12.1
@@ -57,6 +57,8 @@ dependencies:
   # Direct, not transitive: iap_service reaches for the StoreKit platform addition
   # to refresh the app receipt (SKReceiptRefreshRequest) when Apple returns 21002.
   in_app_purchase_storekit: ^0.4.10
+  qr_flutter: ^4.1.0
+  wakelock_plus: ^1.8.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -112,6 +114,12 @@ flutter:
           weight: 600
         - asset: assets/fonts/Inter-Bold.ttf
           weight: 700
+        # Word art packs and draws its words in 800/900 — without these Flutter fell
+        # back to Bold 700, so the app measured narrower words than the web/server.
+        - asset: assets/fonts/Inter-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/Inter-Black.ttf
+          weight: 900
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

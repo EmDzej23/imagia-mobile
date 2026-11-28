@@ -18,6 +18,16 @@ class FeaturesApi {
     return null;
   }
 
+  /// The tint a new project starts with (admin → Studio defaults), or null if unknown.
+  Future<double?> defaultTintStrength() async {
+    final res = await _client.get<Map<String, dynamic>>('/api/features');
+    if (!res.isOk || res.data == null) return null;
+    final d = res.data!['mosaicDefaults'];
+    final v = d is Map ? (d['tintStrength'] as num?)?.toDouble() : null;
+    if (v == null || !v.isFinite) return null;
+    return v.clamp(0.0, 0.5).toDouble();
+  }
+
   /// Whether the collage mode is offered to this user (admin switch, or an admin) —
   /// the same flag the web studio reads.
   Future<bool> collageEnabled() async {

@@ -430,10 +430,13 @@ OptimalPlacementResult optimizePlacementAssignment(
       }
     }
     if (hit < 0) break;
+    // The relaxation count can be reached without a cycle (few photos): then the walk
+    // runs off the start. Reading pred[-1] crashed the whole preview (2026-11-25).
     var x = hit;
-    for (var k = 0; k < T; k++) {
+    for (var k = 0; k < T && x >= 0; k++) {
       x = pred[x];
     }
+    if (x < 0) break;
     final cyc = <int>[];
     var v = x;
     do {

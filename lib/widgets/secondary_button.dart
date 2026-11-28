@@ -40,8 +40,15 @@ class SecondaryButton extends StatelessWidget {
               Icon(icon, size: 20, color: AppColors.textSecondary),
               const SizedBox(width: AppSpacing.x2),
             ],
-            Text(label, style: AppTypography.label
-                .copyWith(color: AppColors.textSecondary)),
+            // Shrinks with an ellipsis rather than overflowing in a narrow (half-width)
+            // button or with large system text.
+            Flexible(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.label
+                      .copyWith(color: AppColors.textSecondary)),
+            ),
           ],
         ),
       ),

@@ -11,7 +11,7 @@ import 'hires_tiles.dart';
 import 'looks.dart';
 import 'local_recolor.dart';
 import 'preview_painter.dart' show centerCropSrc, drawPlanWindow;
-import 'shared.dart' show CropShape, cropForTile;
+import 'shared.dart' show CropShape, cropForTile, saturationColorFilter;
 import 'types.dart';
 
 /// Sharp, recoloured copies of individual cells for the zoomed preview.
@@ -41,7 +41,8 @@ class CellRecolorCache extends ChangeNotifier {
   Object? _key;
   Map<String, ui.Image> _thumbs = const {};
   HiResTiles? _hiRes;
-  double _strength = 0, _saturation = 1;
+  double _strength = 0, _saturation = 1, _tint = 0;
+  ui.Image? _overlay;
 
   final Map<int, _Entry> _entries = {};
   final Map<int, int> _pending = {}; // index → tier requested
@@ -57,6 +58,11 @@ class CellRecolorCache extends ChangeNotifier {
     required HiResTiles? hiRes,
     required double tileRecolor,
     required double outputSaturation,
+
+    /// The tint veil (the `tintStrength` setting) and the blurred photo it is drawn
+    /// from — baked into each copy, the same as the whole-mosaic picture.
+    double tintStrength = 0,
+    ui.Image? overlay,
   }) {
     _thumbs = tileImages;
     if (!identical(hiRes, _hiRes)) {
@@ -68,6 +74,8 @@ class CellRecolorCache extends ChangeNotifier {
       plan,
       tileRecolor,
       outputSaturation,
+      tintStrength,
+      identityHashCode(overlay),
       Object.hashAll(plan.tileCrops.values),
       tileImages.length,
     );
@@ -76,6 +84,8 @@ class CellRecolorCache extends ChangeNotifier {
     _plan = plan;
     _strength = tileRecolor;
     _saturation = outputSaturation;
+    _tint = tintStrength;
+    _overlay = overlay;
     _entries.clear();
     _pending.clear();
     _queue.clear();
@@ -337,15 +347,18 @@ class CellRecolorCache extends ChangeNotifier {
     raw.dispose();
     if (bd == null || _disposed || key != _key) return leftOver;
     final data = bd.buffer.asUint8List();
-    final strength = _strength, sat = _saturation;
+    final strength = _strength, sat = _saturation, tint = _tint;
+    final overlay = tint > 0 ? _overlay : null;
+    // Tinted: recolour only here; the veil, then the grade and the look, go on after
+    // (_tintAtlas) — the web's order, and the whole-mosaic bake's (recolor_bake.dart).
     final out = await _recolorOffThread(
       data,
       atlasW,
       atlasH,
       cells,
       strength,
-      sat,
-      plan.look,
+      overlay != null ? 1.0 : sat,
+      overlay != null ? 'none' : plan.look,
     );
     if (_disposed || key != _key) return leftOver;
     final buffer = await ui.ImmutableBuffer.fromUint8List(out);
@@ -364,7 +377,26 @@ class CellRecolorCache extends ChangeNotifier {
       frame.image.dispose();
       return leftOver;
     }
-    final atlas = _Atlas(frame.image);
+    var atlasImage = frame.image;
+    if (overlay != null) {
+      final tinted = await _tintAtlas(
+        atlasImage,
+        atlasW,
+        atlasH,
+        [for (final (_, _, slot, box) in slots) (slot, box)],
+        plan,
+        overlay,
+        tint,
+        sat,
+      );
+      atlasImage.dispose();
+      if (tinted == null || _disposed || key != _key) {
+        tinted?.dispose();
+        return leftOver;
+      }
+      atlasImage = tinted;
+    }
+    final atlas = _Atlas(atlasImage);
     for (final (i, tier, slot, _) in slots) {
       if ((_pending[i] ?? 0) == tier) _pending.remove(i);
       final q = quality[i] ?? 0;
@@ -429,6 +461,81 @@ Future<Uint8List> _recolorOffThread(
     applyLookToPixels(data, 4, look); // after the grade, like the web
     return data;
   });
+}
+
+/// The tint veil over each baked cell: the blurred photo under that cell at [tint]
+/// opacity, then the saturation grade, then the look — as [bakeMosaicWindow] does for
+/// the whole picture, so a cell's copy matches it. `srcATop` keeps the veil inside the
+/// cell's own pixels (honeycomb / cube corners stay empty).
+Future<ui.Image?> _tintAtlas(
+  ui.Image atlas,
+  int w,
+  int h,
+  List<(Rect, Rect)> slots, // slot (atlas px), box (base px)
+  SlimMosaicPlan plan,
+  ui.Image overlay,
+  double tint,
+  double sat,
+) async {
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec);
+  final grade = saturationColorFilter(sat);
+  final src = Rect.fromLTWH(
+    0,
+    0,
+    overlay.width.toDouble(),
+    overlay.height.toDouble(),
+  );
+  final veil = Paint()
+    ..color = Color.fromRGBO(255, 255, 255, tint)
+    ..filterQuality = FilterQuality.high
+    ..blendMode = BlendMode.srcATop;
+  for (final (slot, box) in slots) {
+    final k = slot.width / box.width;
+    c.save();
+    c.clipRect(slot);
+    c.saveLayer(slot, Paint()..colorFilter = grade);
+    c.drawImageRect(atlas, slot, slot, Paint());
+    c.drawImageRect(
+      overlay,
+      src,
+      Rect.fromLTWH(
+        slot.left - box.left * k,
+        slot.top - box.top * k,
+        plan.baseWidth * k,
+        plan.baseHeight * k,
+      ),
+      veil,
+    );
+    c.restore();
+    c.restore();
+  }
+  final pic = rec.endRecording();
+  final img = await pic.toImage(w, h);
+  pic.dispose();
+  if (!hasLook(plan.look)) return img;
+  final bd = await img.toByteData(format: ui.ImageByteFormat.rawRgba);
+  img.dispose();
+  if (bd == null) return null;
+  final px = bd.buffer.asUint8List();
+  final look = plan.look;
+  final graded = await Isolate.run(() {
+    applyLookToPixels(px, 4, look);
+    return px;
+  });
+  final buffer = await ui.ImmutableBuffer.fromUint8List(graded);
+  final desc = ui.ImageDescriptor.raw(
+    buffer,
+    width: w,
+    height: h,
+    pixelFormat: ui.PixelFormat.rgba8888,
+  );
+  final codec = await desc.instantiateCodec();
+  final frame = await codec.getNextFrame();
+  codec.dispose();
+  desc.dispose();
+  buffer.dispose();
+  return frame.image;
 }
 
 class _Atlas {

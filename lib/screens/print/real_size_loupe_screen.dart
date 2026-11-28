@@ -159,11 +159,11 @@ class _RealSizeLoupeScreenState extends State<RealSizeLoupeScreen> {
                         hiRes: _hiRes,
                         tileRecolor: widget.plan.tileRecolor,
                         outputSaturation: widget.plan.outputSaturation,
+                        tintStrength: widget.tintStrength,
+                        overlay: widget.overlay,
                       );
                       final hr = _hrRecolor.image;
-                      if (widget.plan.tileRecolor > 0 &&
-                          widget.tintStrength == 0 &&
-                          hr != null) {
+                      if (widget.plan.tileRecolor > 0 && hr != null) {
                         return CustomPaint(
                           painter: RecoloredZoomPainter(
                             plan: widget.plan,

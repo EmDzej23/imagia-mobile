@@ -201,6 +201,7 @@ class WordArtPlacement {
     required this.weight,
     required this.lines,
     required this.color,
+    this.lineWidths = const [],
   });
 
   final double cx;
@@ -210,6 +211,11 @@ class WordArtPlacement {
   final int weight; // 800 or 900
   final List<String> lines;
   final Color color;
+
+  /// Each line's width in px as the packer measured it (same order as [lines]). The
+  /// server fits non-Latin outlines to it (web `lines[].w`), so they never overrun the
+  /// box the packer reserved.
+  final List<double> lineWidths;
 }
 
 /// Result of the pure packing pass: the ground colour + placed words.
@@ -834,16 +840,8 @@ WordArtGeometry buildWordArtGeometry(
 
     final pw = phrase.split(' ');
     final widths = [for (final wd in pw) measure(wd) / 100.0];
-    var spaceW = 0.0;
-    if (pw.length > 1) {
-      final full = measure(phrase) / 100.0;
-      var sum = 0.0;
-      for (final x in widths) {
-        sum += x;
-      }
-      spaceW = (full - sum) / (pw.length - 1);
-      if (spaceW < 0) spaceW = 0;
-    }
+    // The space measured on its own, as the web does (measureText(" ")).
+    final spaceW = pw.length > 1 ? measure(' ') / 100.0 : 0.0;
     final v = _Measured(pw, widths, spaceW);
     measureCache[key] = v;
     return v;
@@ -995,6 +993,7 @@ WordArtGeometry buildWordArtGeometry(
         angle: ang,
         weight: weight,
         lines: [for (final ln in bLines) ln.text],
+        lineWidths: [for (final ln in bLines) ln.w * bF],
         color: col,
       ));
       return true;
@@ -1231,6 +1230,7 @@ WordArtGeometry buildWordArtGeometry(
             angle: 0,
             weight: wt,
             lines: [for (final ln in bLines) ln.text],
+            lineWidths: [for (final ln in bLines) ln.w * bF],
             color: _inkColor(cr, cg, cb, vivid, 0.6, dark, bgLum, 0, boostSat,
                 boostBright, trueGround),
           ));
@@ -1268,6 +1268,7 @@ WordArtGeometry buildWordArtGeometry(
       angle: 0,
       weight: 900,
       lines: [cap.text],
+      lineWidths: [cap.w],
       color: capCol,
     ));
   }
@@ -1400,8 +1401,12 @@ Map<String, dynamic> wordArtLayoutJson(WordArtGeometry geo, int w, int h) {
     final lineH = pl.size * _lineStep;
     var ly = -((pl.lines.length - 1) * lineH) / 2;
     final lines = <Map<String, dynamic>>[];
-    for (final ln in pl.lines) {
-      lines.add({'text': ln, 'y': ly});
+    for (var i = 0; i < pl.lines.length; i++) {
+      lines.add({
+        'text': pl.lines[i],
+        'y': ly,
+        if (i < pl.lineWidths.length) 'w': pl.lineWidths[i],
+      });
       ly += lineH;
     }
     words.add({
@@ -1471,3 +1476,51 @@ List<String> suggestColorsFromRgba(Uint8List rgba, int w, int h,
   String hex(int v) => v.toRadixString(16).padLeft(2, '0');
   return picked.map((p) => '#${hex(p[1])}${hex(p[2])}${hex(p[3])}').toList();
 }
+
+/// Long side of the coordinate space word art is LAID OUT in — the web's
+/// `WORDART_LAYOUT_LONG`. Some packer limits are fixed pixel counts (the 16 px word
+/// floor, box margins, the smallest-fit cut-off), so laying out at another size gives
+/// a different picture, not a scaled copy: at 1400 the app packed about half as many
+/// small words as the web. Rasters are scaled from this space.
+const double wordartLayoutLong = 2400;
+
+/// The base photo as the packer samples it: [rgba] is [sw]×[sh], resampled the way the
+/// web does (to 1200 px on the long side for a 2400 layout); [w]×[h] is the layout size.
+class WordArtSource {
+  const WordArtSource(this.rgba, this.sw, this.sh, this.w, this.h);
+  final Uint8List rgba;
+  final int sw, sh, w, h;
+}
+
+/// Samples [img] (the base photo thumbnail) for word art. Null for a degenerate image.
+/// Every caller (preview, export bake, paywall) goes through this, so they all pack
+/// the same layout.
+Future<WordArtSource?> wordArtSourceFromImage(ui.Image img) async {
+  final k = wordartLayoutLong / math.max(img.width, img.height);
+  final w = (img.width * k).round(), h = (img.height * k).round();
+  if (w < 2 || h < 2) return null;
+  // Web: SAMPLE_LONG = 1200, sScale = min(1200 / W, 1200 / H, 1) of the LAYOUT size.
+  final sScale = math.min(1.0, math.min(1200 / w, 1200 / h));
+  final sw = math.max(1, (w * sScale).round());
+  final sh = math.max(1, (h * sScale).round());
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec, Rect.fromLTWH(0, 0, sw.toDouble(), sh.toDouble()));
+  c.drawImageRect(
+    img,
+    Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+    Rect.fromLTWH(0, 0, sw.toDouble(), sh.toDouble()),
+    Paint()..filterQuality = FilterQuality.medium,
+  );
+  final pic = rec.endRecording();
+  final sampled = await pic.toImage(sw, sh);
+  pic.dispose();
+  final data = await sampled.toByteData(format: ui.ImageByteFormat.rawRgba);
+  sampled.dispose();
+  if (data == null) return null;
+  return WordArtSource(data.buffer.asUint8List(), sw, sh, w, h);
+}
+
+/// [buildWordArtGeometryAsync] from a [WordArtSource].
+Future<WordArtGeometry> buildWordArtFromSource(WordArtSource src, WordArtParams p) =>
+    buildWordArtGeometryAsync(
+        src.rgba, src.sw, src.sh, src.w.toDouble(), src.h.toDouble(), p);

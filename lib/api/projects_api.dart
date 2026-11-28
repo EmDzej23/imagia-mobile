@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../mosaic/shared.dart' show defaultSettings;
 import '../mosaic/types.dart';
 import 'api_client.dart';
 
@@ -141,7 +142,15 @@ class ProjectDetail {
       // numbers forever, so the one place the improvement matters least (a brand new
       // mosaic) would get it and every existing project would not.
       map.remove('signalWeights');
-      return MosaicSettings.fromJson(map);
+      if (map.isEmpty) return null;
+      try {
+        return MosaicSettings.fromJson(map);
+      } catch (_) {
+        // PARTIAL settings — a group mosaic's project gets only mode / density /
+        // unique-photos when its live grid is set up. The new-project defaults (Tile
+        // colour 1, the admin's tint…) with what was saved on top, as the web does.
+        return MosaicSettings.fromJson({...defaultSettings().toJson(), ...map});
+      }
     } catch (_) {
       return null;
     }

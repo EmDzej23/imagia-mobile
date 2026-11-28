@@ -8,6 +8,14 @@ abstract final class AppConfig {
     defaultValue: 'https://studio.imagiastore.com',
   );
 
+  /// The public site — what links people SHARE point at (group mosaic invites, QR
+  /// codes): the main domain, not the API host. Links on it open the app when it is
+  /// installed (universal / app links for both hosts).
+  static const String webBaseUrl = String.fromEnvironment(
+    'WEB_BASE_URL',
+    defaultValue: 'https://imagiastore.com',
+  );
+
   /// Custom URI scheme used for OAuth deep-link redirects (Google sign-in).
   static const String deepLinkScheme = 'imagia';
 

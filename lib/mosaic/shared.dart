@@ -136,6 +136,14 @@ int resolveMaxTileUses(int? maxTileUses, int tiles, int cells) {
   return math.max(maxTileUses, minFeasibleTileUses(tiles, cells));
 }
 
+/// Built-in tint (no veil: the tiles themselves are recoloured toward the photo).
+const builtInTintStrength = 0.0;
+
+/// The tint a NEW project starts with: the admin's default (admin → Studio defaults on
+/// the web, from `/api/features` → `mosaicDefaults.tintStrength`) once it has loaded,
+/// else [builtInTintStrength]. Saved projects keep their own value.
+double newProjectTintStrength = builtInTintStrength;
+
 MosaicSettings defaultSettings() => MosaicSettings(
   mosaicMode: 'square',
   density: 180,
@@ -145,9 +153,7 @@ MosaicSettings defaultSettings() => MosaicSettings(
   detailWeight: 0.05,
   minBlockSize: 4,
   maxBlockSize: 10,
-  // No tint veil: the tiles themselves are recoloured toward the photo (toned, in-cell),
-  // so the picture reads from crisp tiles. Same as the web defaults.
-  tintStrength: 0,
+  tintStrength: newProjectTintStrength,
   tileRecolor: 1,
   baseBlur: 1,
   colorBoost: 1.0,

@@ -840,15 +840,24 @@ List<MosaicPlacement> _optimiseAndFinish(
   final settings = stage.settings;
   final adjacency = stage.adjacency;
   final saliency = stage.saliency;
+  // Both improvement passes write their result only at the end, so a failure leaves the
+  // arrangement as it was. They must never cost the user the preview (2026-11-25).
   if (settings.optimalPlacement) {
-    optimizePlacementAssignment(
-      placements,
-      eligibleTiles,
-      settings,
-      saliency,
-      spacingRadius,
-      precomputed: precomputed,
-    );
+    try {
+      optimizePlacementAssignment(
+        placements,
+        eligibleTiles,
+        settings,
+        saliency,
+        spacingRadius,
+        precomputed: precomputed,
+      );
+    } catch (e) {
+      assert(() {
+        throw e; // tests and debug builds must see it
+      }());
+      print('[plan] optimal placement skipped: $e');
+    }
   }
 
   // no-touch experiment: after every pass that could bring a twin back — and after
@@ -870,15 +879,22 @@ List<MosaicPlacement> _optimiseAndFinish(
   // never adds a touching or close repeat, and a pass after it would undo its choices.
   final mode = settings.mosaicMode;
   if (settings.finePlacement && mode != 'hexagon' && mode != 'rhombille') {
-    refineFinePlacement(
-      placements,
-      eligibleTiles,
-      settings,
-      saliency,
-      adjacency,
-      spacingRadius,
-      stage.analyzer,
-    );
+    try {
+      refineFinePlacement(
+        placements,
+        eligibleTiles,
+        settings,
+        saliency,
+        adjacency,
+        spacingRadius,
+        stage.analyzer,
+      );
+    } catch (e) {
+      assert(() {
+        throw e;
+      }());
+      print('[plan] fine placement skipped: $e');
+    }
   }
   gridLayoutTrace?.call('fine');
 

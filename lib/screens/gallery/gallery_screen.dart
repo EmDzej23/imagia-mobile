@@ -1,7 +1,9 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+
+import '../../state/collab_controller.dart' show myCollabInvitesProvider;
+import '../collab/collab_invite_widgets.dart' show MyInvitesSection;
 
 import '../../api/projects_api.dart';
 import '../../state/library_providers.dart';
@@ -27,6 +29,11 @@ class GalleryScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Imagia'),
         actions: [
+          IconButton(
+            tooltip: 'Group mosaics',
+            icon: const Icon(Icons.groups_outlined),
+            onPressed: () => context.push('/collab'),
+          ),
           IconButton(
             tooltip: 'Downloads',
             icon: const Icon(Icons.download_outlined),
@@ -68,19 +75,38 @@ class GalleryScreen extends ConsumerWidget {
           ),
         ),
       ),
-      body: RefreshIndicator(
-        color: AppColors.accent,
-        onRefresh: () async => ref.invalidate(projectsListProvider),
-        child: projects.when(
-          loading: () => const GalleryGridSkeleton(),
-          error: (e, _) => const _Message(
-            icon: Icons.cloud_off,
-            text:
-                'Could not load your mosaics.\nCheck your connection and pull down to try again.',
+      body: Column(
+        children: [
+          // Group mosaics someone invited this user to by email.
+          const MyInvitesSection(
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.screen,
+              AppSpacing.x3,
+              AppSpacing.screen,
+              0,
+            ),
           ),
-          data: (list) =>
-              list.isEmpty ? _EmptyGallery() : _ProjectGrid(projects: list),
-        ),
+          Expanded(
+            child: RefreshIndicator(
+              color: AppColors.accent,
+              onRefresh: () async {
+                ref.invalidate(projectsListProvider);
+                ref.invalidate(myCollabInvitesProvider);
+              },
+              child: projects.when(
+                loading: () => const GalleryGridSkeleton(),
+                error: (e, _) => const _Message(
+                  icon: Icons.cloud_off,
+                  text:
+                      'Could not load your mosaics.\nCheck your connection and pull down to try again.',
+                ),
+                data: (list) => list.isEmpty
+                    ? _EmptyGallery()
+                    : _ProjectGrid(projects: list),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

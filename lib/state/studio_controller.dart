@@ -801,7 +801,7 @@ class StudioController extends Notifier<StudioState> {
     try {
       if (id != null) {
         // Update in place — omit name so the user's project name is preserved.
-        await api.update(id,
+        final res = await api.update(id,
             baseImageUrl: base?.blobUrl,
             baseImageName: base?.name,
             tiles: tiles,
@@ -810,6 +810,7 @@ class StudioController extends Notifier<StudioState> {
             // Always sent, including when empty — this is the path a crop change
             // persists through, and {} is how a cleared crop is recorded.
             tileCrops: state.tileCrops);
+        if (!res.isOk) _reportSaveFailure('update', res.status, res.error);
       } else {
         final res = await api.create(
             name: base?.name ?? 'My mosaic',
@@ -821,11 +822,36 @@ class StudioController extends Notifier<StudioState> {
             tileCrops: state.tileCrops);
         if (res.isOk && res.data != null && res.data!.isNotEmpty) {
           state = state.copyWith(currentProjectId: res.data);
+        } else {
+          _reportSaveFailure('create', res.status, res.error);
         }
       }
       ref.invalidate(projectsListProvider);
+    } catch (e) {
+      // Auto-save is best-effort; the failure is only reported.
+      _reportSaveFailure(id != null ? 'update' : 'create', 0, e.toString());
+    }
+  }
+
+  /// Reports a project save that failed (admin live feed, "Project save failed").
+  /// The server already records the saves it refused itself (400 / 404 / 500), so only
+  /// the rest is sent: no network (0), a signed-out session (401), timeouts / gateway
+  /// errors. Fire-and-forget through /api/funnel, which always answers 204.
+  void _reportSaveFailure(String op, int status, String? reason) {
+    if (status == 400 || status == 404 || status == 500) return;
+    try {
+      unawaited(ref.read(apiClientProvider).post<dynamic>('/api/funnel', body: {
+        'event': 'project_save_failed',
+        'mode': state.settings.mosaicMode,
+        'meta': {
+          'client': 'app',
+          'op': op,
+          'status': status,
+          'reason': (reason ?? '').length > 200 ? reason!.substring(0, 200) : (reason ?? ''),
+        },
+      }).then((_) {}, onError: (_) {}));
     } catch (_) {
-      // Auto-save is best-effort; ignore transient failures.
+      /* reporting must never break anything */
     }
   }
 
@@ -853,6 +879,7 @@ class StudioController extends Notifier<StudioState> {
         tileCrops: state.tileCrops,
       );
       if (!res.isOk) {
+        _reportSaveFailure('update', res.status, res.error);
         state = state.copyWith(error: res.error);
         return null;
       }
@@ -870,6 +897,7 @@ class StudioController extends Notifier<StudioState> {
       tileCrops: state.tileCrops,
     );
     if (!res.isOk || res.data == null || res.data!.isEmpty) {
+      _reportSaveFailure('create', res.status, res.error);
       state = state.copyWith(error: res.error);
       return null;
     }

@@ -68,7 +68,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         return;
       }
       final products = await iap.loadProducts();
-      if (mounted) setState(() => _iapProducts = products);
+      // The packs only — Social / HD single downloads are sold in the export paywall.
+      if (mounted) {
+        setState(() => _iapProducts = [for (final p in products) if (IapService.productTokens.containsKey(p.id)) p]);
+      }
       // Android: pick up any purchase a previous verify failed to finish. No-op on iOS.
       await iap.recoverUnfinished();
     } finally {
@@ -87,7 +90,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           try {
             await iap.verifyAndComplete(p);
             await ref.read(authControllerProvider.notifier).refreshUser();
-            _snack('Tokens added — thank you!');
+            _snack('Downloads added — thank you!');
           } catch (e) {
             _snack('Purchase verification failed: $e');
           } finally {
@@ -172,7 +175,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     if (products.isEmpty) {
       return [
         Text(
-          'Token purchases are unavailable right now. Please try again later.',
+          'Purchases are unavailable right now. Please try again later.',
           style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
         ),
       ];
@@ -206,7 +209,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       // Refresh balance regardless — the purchase may have completed even if we
       // didn't detect the redirect.
       await ref.read(authControllerProvider.notifier).refreshUser();
-      if (ok == true) _snack('Tokens added — thank you!');
+      if (ok == true) _snack('Downloads added — thank you!');
     } finally {
       if (mounted) setState(() => _loading = null);
     }
@@ -315,7 +318,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                             duration: const Duration(milliseconds: 600),
                             curve: Curves.easeOut,
                             builder: (_, value, _) => Text(
-                              '$value token${value == 1 ? '' : 's'}',
+                              '$value Ultra HD download${value == 1 ? '' : 's'}'
+                              // Social / HD downloads bought in the paywall, not used yet.
+                              '${(user?.hdBalance ?? 0) > 0 ? ' · ${user!.hdBalance} HD' : ''}'
+                              '${(user?.socialBalance ?? 0) > 0 ? ' · ${user!.socialBalance} Social' : ''}',
                               style: AppTypography.number(
                                 AppTypography.label,
                               ).copyWith(color: AppColors.accent),
@@ -339,10 +345,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             // photographed) on whichever device is to hand.
             if (!AppConfig.freeRenders || kDebugMode) ...[
               const SizedBox(height: AppSpacing.x6),
-              Text('Buy tokens', style: AppTypography.label),
+              Text('Ultra HD download packs', style: AppTypography.label),
               const SizedBox(height: AppSpacing.x1),
               Text(
-                'Each token renders one high-resolution mosaic.',
+                'Each one is a full-resolution download. Social and HD sizes are sold when you download.',
                 style: AppTypography.caption,
               ),
               const SizedBox(height: AppSpacing.x3),
@@ -548,7 +554,7 @@ class _IapTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = '$tokens Mosaic Token${tokens == 1 ? '' : 's'}';
+    final label = '$tokens Ultra HD download${tokens == 1 ? '' : 's'}';
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.x3),
       child: AppCard(
@@ -563,7 +569,7 @@ class _IapTile extends StatelessWidget {
                   Text(label, style: AppTypography.label),
                   const SizedBox(height: 2),
                   Text(
-                    'Renders ${tokens == 1 ? 'one mosaic' : '$tokens mosaics'}',
+                    'Full resolution · ${tokens == 1 ? 'one picture' : '$tokens pictures'}',
                     style: AppTypography.caption,
                   ),
                 ],

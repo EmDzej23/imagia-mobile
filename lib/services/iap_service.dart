@@ -5,6 +5,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
 
 import '../api/iap_api.dart';
+import '../mosaic/download_tiers.dart';
 import '../state/auth_controller.dart';
 
 /// Store billing for consumable token packs — App Store on iOS, Google Play on
@@ -26,14 +27,19 @@ class IapService {
   final IapApi _api;
   final InAppPurchase _iap = InAppPurchase.instance;
 
-  /// Token-pack product ids → number of tokens (for labels/ordering).
+  /// Ultra HD download packs: product id → number of downloads (for labels/ordering).
+  /// The account screen sells these; the export paywall sells one download of a tier
+  /// ([DownloadTier.productId] — Ultra HD's is `single`, shared with this map).
   static const Map<String, int> productTokens = {
     'com.imagiastore.studio.tokens.single': 1,
     'com.imagiastore.studio.tokens.pack5': 5,
     'com.imagiastore.studio.tokens.pack10': 10,
   };
 
-  static Set<String> get productIds => productTokens.keys.toSet();
+  static Set<String> get productIds => {
+    ...productTokens.keys,
+    for (final t in DownloadTier.values) t.productId,
+  };
 
   Stream<List<PurchaseDetails>> get purchaseStream => _iap.purchaseStream;
 

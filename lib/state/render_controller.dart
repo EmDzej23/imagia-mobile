@@ -2,6 +2,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../api/render_api.dart';
+import '../mosaic/download_tiers.dart';
 import '../wordart/parse_texts.dart';
 import '../wordart/starter_words.dart';
 import '../wordart/wordart_renderer.dart';
@@ -68,6 +69,12 @@ class RenderController extends Notifier<RenderUiState> {
 
   RenderApi get _api => ref.read(renderApiProvider);
 
+  /// The download tier this export is for (lib/mosaic/download_tiers.dart). Set by
+  /// [reset] when an export starts; kept for a retry. The server caps the file to it
+  /// and spends that tier's credit.
+  DownloadTier _tier = DownloadTier.ultra;
+  DownloadTier get tier => _tier;
+
   /// Builds the slim plan + tileUrls from current studio state and runs the
   /// final server render synchronously (the route returns the result directly,
   /// proxying to the Cloud Run render service when enabled).
@@ -111,7 +118,9 @@ class RenderController extends Notifier<RenderUiState> {
       tileUrls: tileUrls,
       baseUrl: base.blobUrl,
       fileName: '${base.name}-mosaic.jpg',
-      outputLongSide: maxRes,
+      // …or the bought tier's size (Social / HD) — the server enforces the same cap.
+      outputLongSide: maxRes == null ? null : tierLongSide(_tier, TierFamily.photo, maxRes),
+      tier: _tier.wire,
     );
 
     if (!res.isOk || res.data == null) {
@@ -155,6 +164,7 @@ class RenderController extends Notifier<RenderUiState> {
     final res = await _api.renderCollage(
       collagePlan: collagePlanJson(placements: kept, params: params),
       tileUrls: urls,
+      tier: _tier.wire,
     );
     if (!res.isOk || res.data == null) {
       state = state.copyWith(
@@ -183,9 +193,9 @@ class RenderController extends Notifier<RenderUiState> {
     final isWord = mode == 'wordart';
     state = RenderUiState(
         phase: RenderPhase.rendering,
-        message: isWord
-            ? 'Rendering your word art at 10K…'
-            : 'Rendering your mosaic at 10K…');
+        message: _tier == DownloadTier.ultra
+            ? (isWord ? 'Rendering your word art at 10K…' : 'Rendering your mosaic at 10K…')
+            : (isWord ? 'Rendering your word art…' : 'Rendering your mosaic…'));
 
     final s = studio.settings;
     final Map<String, dynamic> params;
@@ -268,13 +278,22 @@ class RenderController extends Notifier<RenderUiState> {
     }
 
     final suffix = isWord ? 'word-art' : 'ancient-mosaic';
+    // The exact size the paywall showed (same inputs): word art in the baked layout's
+    // shape, stone in the photo's. The server renders this size when it fits the tier.
+    final long = tierLongSide(_tier, tierFamily(mode), 10000);
+    final shape = bakedLayout != null
+        ? (bakedLayout['w'] as num) / (bakedLayout['h'] as num)
+        : base.thumbnail.width / base.thumbnail.height;
+    final size = sizeForLong(long, shape.toDouble());
     final res = await _api.renderGenerative(
       mode: mode,
       baseUrl: baseUrl,
       params: params,
       bakedLayout: bakedLayout,
       fileName: '${base.name}-$suffix',
-      longSide: 10000,
+      longSide: long,
+      tier: _tier.wire,
+      size: {'w': size.width.round(), 'h': size.height.round()},
     );
 
     if (!res.isOk || res.data == null) {
@@ -289,5 +308,9 @@ class RenderController extends Notifier<RenderUiState> {
     ref.read(authControllerProvider.notifier).refreshUser();
   }
 
-  void reset() => state = const RenderUiState();
+  /// A fresh export, for [tier] (Ultra unless the paywall sold or used another).
+  void reset({DownloadTier tier = DownloadTier.ultra}) {
+    _tier = tier;
+    state = const RenderUiState();
+  }
 }

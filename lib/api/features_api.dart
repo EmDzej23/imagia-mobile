@@ -18,6 +18,17 @@ class FeaturesApi {
     return null;
   }
 
+  /// The collage download's long side (admin → Performance → Collage export size), or
+  /// null if unknown. The server applies it to every collage render.
+  Future<int?> collageExportLong() async {
+    final res = await _client.get<Map<String, dynamic>>('/api/features');
+    if (res.isOk && res.data != null) {
+      final v = (res.data!['collageExportLong'] as num?)?.toInt();
+      if (v != null && v >= 1000) return v;
+    }
+    return null;
+  }
+
   /// The tint a new project starts with (admin → Studio defaults), or null if unknown.
   Future<double?> defaultTintStrength() async {
     final res = await _client.get<Map<String, dynamic>>('/api/features');

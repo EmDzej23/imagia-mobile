@@ -1,4 +1,5 @@
 import 'export_paywall_sheet.dart';
+import '../../mosaic/download_tiers.dart';
 import '../../api/funnel_api.dart';
 import 'dart:math' as math;
 import 'dart:async';
@@ -1226,13 +1227,17 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
       _controller.setTextInput(exampleWordsText);
     }
     trackFunnel(ref, 'download_click', mode: mode, meta: {'hasTokens': canRender});
+    // Holding Ultra HD downloads → straight to the full-size file, as always.
+    var tier = DownloadTier.ultra;
     if (!canRender) {
-      // No tokens: the paywall sheet (their design, what they get, one-tap purchase).
-      // A purchase there continues straight to the export.
-      final unlocked = await showExportPaywall(context, ref);
-      if (!unlocked || !context.mounted) return;
+      // None: the paywall sheet (their design, three sizes with exact pixel sizes,
+      // one-tap purchase). A purchase there — or a Social / HD download already held —
+      // continues straight to the export at that size.
+      final chosen = await showExportPaywall(context, ref);
+      if (chosen == null || !context.mounted) return;
+      tier = chosen;
     }
-    ref.read(renderControllerProvider.notifier).reset();
+    ref.read(renderControllerProvider.notifier).reset(tier: tier);
     context.push('/create/export');
   }
 

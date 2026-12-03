@@ -9,6 +9,8 @@ class UserProfile {
     required this.image,
     required this.isAdmin,
     required this.tokenBalance,
+    this.hdBalance = 0,
+    this.socialBalance = 0,
   });
 
   final String id;
@@ -16,7 +18,12 @@ class UserProfile {
   final String email;
   final String? image;
   final bool isAdmin;
+  /// Ultra HD downloads (what "tokens" always were — lib/mosaic/download_tiers.dart).
   final int tokenBalance;
+
+  /// HD / Social downloads bought but not used yet.
+  final int hdBalance;
+  final int socialBalance;
 
   factory UserProfile.fromJson(Map<String, dynamic> json) {
     final user = (json['user'] as Map?) ?? const {};
@@ -27,6 +34,8 @@ class UserProfile {
       image: user['image'] as String?,
       isAdmin: user['isAdmin'] as bool? ?? false,
       tokenBalance: (json['tokenBalance'] as num?)?.toInt() ?? 0,
+      hdBalance: ((json['tierBalances'] as Map?)?['hd'] as num?)?.toInt() ?? 0,
+      socialBalance: ((json['tierBalances'] as Map?)?['social'] as num?)?.toInt() ?? 0,
     );
   }
 }

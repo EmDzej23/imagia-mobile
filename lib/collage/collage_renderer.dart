@@ -1039,3 +1039,37 @@ Map<String, dynamic> collagePlanJson({
     'placements': [for (final p in placements) p.toJson()],
   };
 }
+
+/// The download's exact size: the mirror of the server's `expandPlanToFit`
+/// (foto-mozaik/lib/collage/collage-renderer.ts) — the frame the pile really fills
+/// (`pileBounds`), scaled so its long side is [long]. The server applies it to the plan
+/// [collagePlanJson] sends, so the paywall shows this, not the format's frame.
+({int w, int h}) collageOutputSize(
+  List<PilePlacement> placements,
+  PileParams params,
+  int long,
+) {
+  final ref = formatSize(params.format, collagePreviewLong);
+  final outline = outlinePx(params.outline, ref.w, ref.h);
+  final shadow = params.shadow;
+  if (placements.isEmpty) {
+    final o = formatSize(params.format, long.toDouble());
+    return (w: o.w.round(), h: o.h.round());
+  }
+  var x0 = double.infinity, y0 = double.infinity;
+  var x1 = double.negativeInfinity, y1 = double.negativeInfinity;
+  for (final p in placements) {
+    final c = math.cos(p.angle).abs(), s = math.sin(p.angle).abs();
+    final pad = (p.kind == 'cutout' ? outline : 0.0) + (shadow > 0 ? 0.035 * math.min(p.w, p.h) : 0.0);
+    final hw = (p.w * c + p.h * s) / 2 + pad, hh = (p.w * s + p.h * c) / 2 + pad;
+    x0 = math.min(x0, p.cx - hw);
+    x1 = math.max(x1, p.cx + hw);
+    y0 = math.min(y0, p.cy - hh);
+    y1 = math.max(y1, p.cy + hh);
+  }
+  final fx = x0.floorToDouble(), fy = y0.floorToDouble();
+  final rw = math.max(1.0, x1.ceilToDouble() - fx), rh = math.max(1.0, y1.ceilToDouble() - fy);
+  final k = long / math.max(rw, rh);
+  // JS Math.round = floor(x + 0.5); same as Dart's round() for positive values.
+  return (w: math.max(1, (rw * k).round()), h: math.max(1, (rh * k).round()));
+}

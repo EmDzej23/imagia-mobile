@@ -121,6 +121,15 @@ class _MosaicInspectorState extends State<MosaicInspector> {
       final win = Rect.fromCenter(center: Offset(cx, cy), width: bw, height: bh);
       final dpr = MediaQuery.devicePixelRatioOf(context);
       var ow = bw / _bpl * dpr, oh = bh / _bpl * dpr;
+      // Never sharper than the FILE: at most one baked pixel per pixel of the paid file
+      // (then enlarged on screen). Otherwise "100%" on a 3× screen shows three times the
+      // detail a Social / HD file has, and the download looks blurrier than the preview.
+      final filePx = bw * _fileLong / _planLong;
+      if (ow > filePx) {
+        final s = filePx / ow;
+        ow *= s;
+        oh *= s;
+      }
       if (ow * oh > _maxBufferPx) {
         final s = math.sqrt(_maxBufferPx / (ow * oh));
         ow *= s;
@@ -325,12 +334,6 @@ class _MosaicInspectorState extends State<MosaicInspector> {
                   child: _Pill(icon: Icons.pan_tool_outlined, text: 'Drag to look around'),
                 ),
               ),
-            if (_mode == _Mode.print)
-              Positioned(
-                right: 8,
-                bottom: 8,
-                child: IgnorePointer(child: _CmRuler(cmPerLogicalPx: widget.cmPerLogicalPx)),
-              ),
             if (pannable && widget.whole != null)
               Positioned(
                 left: 8,
@@ -430,36 +433,6 @@ class _Pill extends StatelessWidget {
           child: Text(
             text,
             style: AppTypography.caption.copyWith(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// A 1 cm scale bar: proof the view is life size.
-class _CmRuler extends StatelessWidget {
-  const _CmRuler({required this.cmPerLogicalPx});
-  final double cmPerLogicalPx;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.fromLTRB(6, 3, 6, 4),
-    decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(8)),
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text('1 cm', style: AppTypography.caption.copyWith(color: Colors.white, fontSize: 10)),
-        const SizedBox(height: 2),
-        Container(
-          width: 1 / cmPerLogicalPx,
-          height: 6,
-          decoration: const BoxDecoration(
-            border: Border(
-              left: BorderSide(color: Colors.white, width: 1.5),
-              right: BorderSide(color: Colors.white, width: 1.5),
-              bottom: BorderSide(color: Colors.white, width: 1.5),
-            ),
           ),
         ),
       ],

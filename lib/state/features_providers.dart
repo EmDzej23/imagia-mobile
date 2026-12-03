@@ -11,6 +11,10 @@ final featuresApiProvider =
 final maxResolutionProvider = FutureProvider<int?>(
     (ref) => ref.watch(featuresApiProvider).maxResolution());
 
+/// The collage download's long side (cached for the session; null if unknown).
+final collageExportLongProvider = FutureProvider<int?>(
+    (ref) => ref.watch(featuresApiProvider).collageExportLong());
+
 /// Collage mode offered to this user? (cached for the session; false if unknown).
 final collageEnabledProvider = FutureProvider<bool>(
     (ref) => ref.watch(featuresApiProvider).collageEnabled());

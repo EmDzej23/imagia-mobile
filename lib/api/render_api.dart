@@ -43,6 +43,7 @@ class RenderApi {
     String? baseUrl,
     String? fileName,
     int? outputLongSide,
+    String? tier,
   }) async {
     // The server renders at the plan's outputWidth/outputHeight, so to get a
     // full-size export the client must set them (the plan default is small).
@@ -70,6 +71,7 @@ class RenderApi {
         'tileUrls': tileUrls,
         'baseUrl': ?baseUrl,
         'fileName': ?fileName,
+        'tier': ?tier,
       },
       receiveTimeout: _renderTimeout,
       sendTimeout: const Duration(minutes: 2),
@@ -92,6 +94,7 @@ class RenderApi {
     required Map<String, dynamic> collagePlan,
     required Map<String, String> tileUrls,
     String fileName = 'photo-collage.jpg',
+    String? tier,
   }) async {
     final res = await _client.post<Map<String, dynamic>>(
       '/api/render',
@@ -100,6 +103,7 @@ class RenderApi {
         'collagePlan': collagePlan,
         'tileUrls': tileUrls,
         'fileName': fileName,
+        'tier': ?tier,
       },
       receiveTimeout: _renderTimeout,
       sendTimeout: const Duration(minutes: 2),
@@ -127,6 +131,8 @@ class RenderApi {
     Map<String, dynamic>? bakedLayout,
     String? fileName,
     int longSide = 10000,
+    String? tier,
+    Map<String, int>? size,
   }) async {
     final res = await _client.post<Map<String, dynamic>>(
       '/api/render-generative',
@@ -137,6 +143,8 @@ class RenderApi {
         'bakedLayout': ?bakedLayout,
         'longSide': longSide,
         'fileName': ?fileName,
+        'tier': ?tier,
+        'size': ?size,
       },
       receiveTimeout: _renderTimeout,
       sendTimeout: const Duration(minutes: 2),

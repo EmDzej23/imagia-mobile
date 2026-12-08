@@ -24,13 +24,23 @@ typedef LoupeCropRenderer =
 /// flight, because re-rendering every frame would stutter — so a pinch reads as
 /// slightly soft and then snaps sharp when the fingers lift.
 class LoupePreviewImage extends StatefulWidget {
-  const LoupePreviewImage({super.key, required this.image, this.cropRenderer});
+  const LoupePreviewImage({
+    super.key,
+    required this.image,
+    this.cropRenderer,
+    this.sharpenWhileMoving = false,
+  });
 
   final ui.Image image;
 
   /// Optional so the widget still works for a caller that only has a bitmap; without
   /// it the zoom simply magnifies [image].
   final LoupeCropRenderer? cropRenderer;
+
+  /// Re-render the sharp view during a pinch/pan too (one render at a time), not only
+  /// once the fingers lift. For renderers fast enough to keep up (word art's stencil
+  /// atlas); otherwise the zoom shows the magnified preview until the gesture ends.
+  final bool sharpenWhileMoving;
 
   @override
   State<LoupePreviewImage> createState() => _LoupePreviewImageState();
@@ -40,6 +50,14 @@ class _LoupePreviewImageState extends State<LoupePreviewImage> {
   /// 1 = the whole picture, fitted. Above that the visible window shrinks.
   double _zoom = 1;
   double _zoomAtGestureStart = 1;
+
+  /// The picture point (image px) under the fingers when the gesture began. The pinch
+  /// keeps that point under the fingers, so the spot you pinch is the spot that grows
+  /// — it used to zoom toward the window's centre and drift away from the fingers.
+  Offset _anchor = Offset.zero;
+
+  /// Where the last double tap landed (box px): double-tap zooms in THERE.
+  Offset? _doubleTapAt;
 
   /// Centre of the visible window in IMAGE pixels; null = centred.
   Offset? _focus;
@@ -122,11 +140,19 @@ class _LoupePreviewImageState extends State<LoupePreviewImage> {
     return ui.Rect.fromCenter(center: f, width: w, height: h);
   }
 
+  /// The visible part of the picture (image px), for tests.
+  @visibleForTesting
+  ui.Rect? get debugWindow => _box == null ? null : _window(_box!);
+
+  /// A sharp render is running (live sharpening starts the next only after it).
+  bool _inFlight = false;
+
   Future<void> _requestSharp() async {
     final render = widget.cropRenderer;
     final box = _box;
     if (render == null || box == null || box.isEmpty || !mounted) return;
     final token = ++_token;
+    _inFlight = true;
     final crop = _window(box);
     final dpr = MediaQuery.maybeOf(context)?.devicePixelRatio ?? 1;
     // Ask for the window at its true device resolution — that, not the zoom factor,
@@ -146,6 +172,8 @@ class _LoupePreviewImageState extends State<LoupePreviewImage> {
       });
     } catch (_) {
       // Fall back to magnifying the bitmap — a soft view beats a blank one.
+    } finally {
+      if (token == _token) _inFlight = false;
     }
   }
 
@@ -170,31 +198,52 @@ class _LoupePreviewImageState extends State<LoupePreviewImage> {
         final win = _window(box);
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
+          onDoubleTapDown: (d) => _doubleTapAt = d.localPosition,
+          // Double tap: zoom in 3× on the tapped spot; again to see the whole picture.
           onDoubleTap: () {
             setState(() {
-              _zoom = 1;
-              _focus = null;
+              if (_zoom < 1.5) {
+                final at = _doubleTapAt ?? box.center(Offset.zero);
+                final w0 = _window(box);
+                final s0 = _fitScale(box) * _zoom;
+                final p = w0.topLeft + at / s0;
+                _zoom = 3;
+                final s = _fitScale(box) * _zoom;
+                _focus = _clamp(
+                  p - at / s + Offset(box.width / s, box.height / s) / 2,
+                  box.width / s,
+                  box.height / s,
+                );
+              } else {
+                _zoom = 1;
+                _focus = null;
+              }
               _dropSharp();
             });
             _scheduleSharp();
           },
-          onScaleStart: (_) => _zoomAtGestureStart = _zoom,
+          onScaleStart: (d) {
+            _zoomAtGestureStart = _zoom;
+            final s0 = _fitScale(box) * _zoom;
+            _anchor = _window(box).topLeft + d.localFocalPoint / s0;
+            _resize?.cancel();
+          },
           onScaleUpdate: (d) {
             setState(() {
-              if (d.scale != 1.0) {
-                _zoom = (_zoomAtGestureStart * d.scale).clamp(1.0, _maxZoom);
-              }
+              _zoom = (_zoomAtGestureStart * d.scale).clamp(1.0, _maxZoom);
               final s = _fitScale(box) * _zoom;
               final w = box.width / s, h = box.height / s;
+              // Keep the anchor under the fingers (this also pans as they move).
               _focus = _clamp(
-                (_focus ?? Offset(_imgW / 2, _imgH / 2)) -
-                    d.focalPointDelta / s,
+                _anchor - d.localFocalPoint / s + Offset(w, h) / 2,
                 w,
                 h,
               );
-              // The sharp crop belongs to where the window WAS.
-              _dropSharp();
+              // The sharp crop is KEPT: the painter draws it where its part of the
+              // picture now sits, so the view stays crisp while moving instead of
+              // dropping to the soft preview bitmap on the first frame.
             });
+            if (widget.sharpenWhileMoving && !_inFlight) _requestSharp();
           },
           // Re-render once the gesture settles, not per frame: each render repaints the
           // whole geometry and would make the pinch stutter.

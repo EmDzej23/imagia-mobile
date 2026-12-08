@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import '../../wordart/wordart_renderer.dart';
+import '../../wordart/wordart_sprites.dart' show releaseWordArtStencils;
 import '../../state/studio_controller.dart';
 import '../../wordart/parse_texts.dart';
 import '../../wordart/starter_words.dart';
@@ -58,6 +59,11 @@ class _WordArtPreviewState extends State<WordArtPreview> {
   /// Kept so the loupe can re-render a crop at device resolution. Geometry is small
   /// (a word list), unlike the raster it produces, so holding it costs almost nothing.
   WordArtGeometry? _geo;
+
+  /// [wordArtLayoutKey] of the params [_geo] was packed with. A change that keeps
+  /// it (saturation, brightness, true colour, title colour) only recolours [_geo] —
+  /// the same colours a new pack would give, without the seconds-long packing.
+  WordArtParams? _geoKey;
   Timer? _debounce;
   int _token = 0;
   bool _building = false;
@@ -72,7 +78,9 @@ class _WordArtPreviewState extends State<WordArtPreview> {
   void didUpdateWidget(WordArtPreview old) {
     super.didUpdateWidget(old);
     if (old.base != widget.base) {
+      _token++;
       _src = null;
+      _geoKey = null; // the layout belongs to the old photo
       _load();
     } else if (old.params != widget.params) {
       _scheduleBuild();
@@ -94,38 +102,87 @@ class _WordArtPreviewState extends State<WordArtPreview> {
 
   void _scheduleBuild() {
     _debounce?.cancel();
+    _token++; // whatever is in flight is now stale
     if (!_building) setState(() => _building = true);
-    _debounce = Timer(const Duration(milliseconds: 140), _build);
+    // Longer than a slider tick: while a finger drags, wait for it to rest.
+    _debounce = Timer(const Duration(milliseconds: 250), _build);
   }
+
+  /// One build at a time. On a slow phone packing takes seconds; starting another for
+  /// every pause of a slider ran several at once (each slowing the others) and then
+  /// drew every finished-but-stale result too. Now a request made while one runs just
+  /// marks it stale, and the latest settings are built once it returns.
+  bool _running = false;
+  bool _again = false;
 
   Future<void> _build() async {
     final src = _src;
     if (src == null || _w < 2 || _h < 2) return;
-    if (!_building) setState(() => _building = true);
-    final token = ++_token;
-    final geo = await buildWordArtFromSource(src, widget.params);
-    final img = await renderWordArtCrop(
-      geo,
-      _w,
-      _h,
-      ui.Rect.fromLTWH(0, 0, _w.toDouble(), _h.toDouble()),
-      _rw,
-      _rh,
-    );
-    if (!mounted || token != _token) {
-      img.dispose();
+    if (_running) {
+      _again = true;
       return;
     }
-    _image?.dispose();
-    setState(() {
-      _image = img;
-      _geo = geo;
-      _building = false;
-    });
+    _running = true;
+    if (!_building) setState(() => _building = true);
+    try {
+      do {
+        _again = false;
+        final token = ++_token;
+        bool stale() => !mounted || token != _token;
+        final sw = Stopwatch()..start();
+        final params = widget.params;
+        final key = wordArtLayoutKey(params);
+        final prev = _geo;
+        final geo = (prev != null && _geoKey == key
+                ? recolorWordArt(prev, params)
+                : null) ??
+            await buildWordArtFromSource(src, params);
+        final tPack = sw.elapsedMilliseconds;
+        if (stale()) {
+          continue; // the debounce (or a run it queued) builds the latest
+        }
+        sw.reset();
+        final img = await renderWordArtPreview(
+          geo,
+          _w,
+          _h,
+          _rw,
+          _rh,
+          isCancelled: stale,
+        );
+        if (img == null) {
+          continue; // the debounce (or a run it queued) builds the latest
+        }
+        // ignore: avoid_print
+        print(
+          '[wordart] ${geo.placements.length} words: pack ${tPack}ms, '
+          'draw ${sw.elapsedMilliseconds}ms',
+        );
+        if (stale()) {
+          img.dispose();
+          continue; // the debounce (or a run it queued) builds the latest
+        }
+        _image?.dispose();
+        setState(() {
+          _image = img;
+          _geo = geo;
+          _geoKey = key;
+          _building = false;
+        });
+      } while (_again && mounted);
+    } catch (e) {
+      // Never leave "Arranging words…" up for good: report it and stop the veil.
+      // ignore: avoid_print
+      print('[wordart] preview failed: $e');
+      if (mounted) setState(() => _building = false);
+    } finally {
+      _running = false;
+    }
   }
 
   @override
   void dispose() {
+    releaseWordArtStencils();
     _debounce?.cancel();
     _image?.dispose();
     super.dispose();
@@ -142,11 +199,13 @@ class _WordArtPreviewState extends State<WordArtPreview> {
             if (img != null)
               LoupePreviewImage(
                 image: img,
+                sharpenWhileMoving: true,
                 cropRenderer: _geo == null
                     ? null
                     // The loupe's crop is in BITMAP px; the geometry is in layout px.
                     : (crop, outW, outH) {
                         final k = _w / _rw;
+                        final sw = Stopwatch()..start();
                         return renderWordArtCrop(
                           _geo!,
                           _w,
@@ -159,7 +218,14 @@ class _WordArtPreviewState extends State<WordArtPreview> {
                           ),
                           outW,
                           outH,
-                        );
+                        ).then((img) {
+                          // ignore: avoid_print
+                          print(
+                            '[wordart] zoom ${outW}x$outH '
+                            '${sw.elapsedMilliseconds}ms',
+                          );
+                          return img;
+                        });
                       },
               ),
             if (img == null || _building)
@@ -167,7 +233,7 @@ class _WordArtPreviewState extends State<WordArtPreview> {
                 color: img == null
                     ? null
                     : Colors.black.withValues(alpha: 0.35),
-                child: const Center(
+                child: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [

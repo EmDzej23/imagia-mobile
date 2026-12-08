@@ -13,10 +13,10 @@ import '../../state/studio_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
-import '../../widgets/app_card.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/pressable.dart';
 import '../../widgets/shimmer.dart';
+import '../../widgets/step_header.dart' show EmptyMessage;
 
 class GalleryScreen extends ConsumerWidget {
   const GalleryScreen({super.key});
@@ -27,7 +27,20 @@ class GalleryScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Imagia'),
+        centerTitle: false,
+        titleSpacing: AppSpacing.screen,
+        // Brand on the home screen: the mark + wordmark, left-aligned.
+        title: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(7),
+              child: Image.asset('assets/logo.png', width: 28, height: 28, fit: BoxFit.cover),
+            ),
+            const SizedBox(width: 10),
+            Text('Imagia', style: AppTypography.headline.copyWith(fontSize: 18)),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Group mosaics',
@@ -53,23 +66,21 @@ class GalleryScreen extends ConsumerWidget {
           context.push('/create/source');
         },
         child: Container(
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x4),
+          height: 54,
+          padding: const EdgeInsets.fromLTRB(18, 0, 22, 0),
           decoration: BoxDecoration(
-            gradient: AppGradients.brand,
-            borderRadius: BorderRadius.circular(26),
-            boxShadow: AppGradients.glow(AppColors.gradientEnd),
+            color: AppColors.accent,
+            borderRadius: BorderRadius.circular(27),
+            boxShadow: AppGradients.elevation(opacity: 0.45, blur: 16),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.add, color: AppColors.textPrimary),
+              Icon(Icons.add_rounded, color: AppColors.onAccent, size: 22),
               const SizedBox(width: AppSpacing.x2),
               Text(
-                'New Mosaic',
-                style: AppTypography.label.copyWith(
-                  color: AppColors.textPrimary,
-                ),
+                'New mosaic',
+                style: AppTypography.button.copyWith(color: AppColors.onAccent),
               ),
             ],
           ),
@@ -124,24 +135,52 @@ class _ProjectGrid extends ConsumerWidget {
     final thumbs = ref.watch(
       projectThumbnailsProvider(projectThumbKey(projects)),
     );
-    return GridView.builder(
-      // The last row clears the "New Mosaic" button and the gesture bar
-      // (Android draws edge-to-edge).
-      padding: EdgeInsets.fromLTRB(
-        AppSpacing.screen,
-        AppSpacing.screen,
-        AppSpacing.screen,
-        AppSpacing.screen + 88 + MediaQuery.paddingOf(context).bottom,
-      ),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisSpacing: AppSpacing.x3,
-        crossAxisSpacing: AppSpacing.x3,
-        childAspectRatio: 0.85,
-      ),
-      itemCount: projects.length,
-      itemBuilder: (context, i) =>
-          _ProjectCard(project: projects[i], thumbs: thumbs),
+    return CustomScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            AppSpacing.x2,
+            AppSpacing.screen,
+            AppSpacing.x4,
+          ),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Your mosaics', style: AppTypography.largeTitle),
+                const SizedBox(height: 4),
+                Text(
+                  '${projects.length} ${projects.length == 1 ? 'project' : 'projects'}',
+                  style: AppTypography.caption.copyWith(fontSize: 14),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SliverPadding(
+          // The last row clears the "New mosaic" button and the gesture bar
+          // (Android draws edge-to-edge).
+          padding: EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            0,
+            AppSpacing.screen,
+            AppSpacing.screen + 88 + MediaQuery.paddingOf(context).bottom,
+          ),
+          sliver: SliverGrid.builder(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: AppSpacing.x6,
+              crossAxisSpacing: AppSpacing.x3,
+              childAspectRatio: 0.66,
+            ),
+            itemCount: projects.length,
+            itemBuilder: (context, i) =>
+                _ProjectCard(project: projects[i], thumbs: thumbs),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -158,95 +197,102 @@ class _ProjectCard extends ConsumerWidget {
         project.hasTips &&
         (ref.watch(visibleTipProjectsProvider).value?.contains(project.id) ??
             false);
-    return AppCard(
-      clip: true,
-      onTap: () {
-        final studio = ref.read(studioControllerProvider);
-        ref.read(renderControllerProvider.notifier).reset();
-        // If this project is already open in the studio, jump straight back in
-        // without re-restoring (re-fetching + re-analyzing all its tiles).
-        final alreadyOpen =
-            studio.currentProjectId == project.id && studio.base != null;
-        if (!alreadyOpen) {
-          ref.read(studioControllerProvider.notifier).loadProject(project.id);
-        }
-        context.push('/create/studio');
-      },
+    void open() {
+      final studio = ref.read(studioControllerProvider);
+      ref.read(renderControllerProvider.notifier).reset();
+      // If this project is already open in the studio, jump straight back in
+      // without re-restoring (re-fetching + re-analyzing all its tiles).
+      final alreadyOpen =
+          studio.currentProjectId == project.id && studio.base != null;
+      if (!alreadyOpen) {
+        ref.read(studioControllerProvider.notifier).loadProject(project.id);
+      }
+      context.push('/create/studio');
+    }
+
+    // A photo-app tile: the cover edge to edge, the name and details beneath it.
+    return PressableScale(
+      onPressed: open,
       onLongPress: () => _confirmDelete(context, ref),
+      scale: 0.98,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _CardImage(project: project, thumbs: thumbs),
-                // Delete was long-press only — easy to never find.
-                Positioned(
-                  top: 2,
-                  right: 2,
-                  child: PopupMenuButton<String>(
-                    tooltip: 'More',
-                    icon: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: Colors.black45,
-                        shape: BoxShape.circle,
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(AppRadius.card),
+                border: Border.all(color: AppColors.border),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _CardImage(project: project, thumbs: thumbs),
+                  // Delete was long-press only — easy to never find.
+                  Positioned(
+                    top: 4,
+                    right: 4,
+                    child: PopupMenuButton<String>(
+                      tooltip: 'More',
+                      color: AppColors.surfaceRaised,
+                      icon: Container(
+                        width: 28,
+                        height: 28,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.more_horiz_rounded,
+                          size: 18,
+                          color: Colors.white,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.more_vert,
-                        size: 18,
-                        color: Colors.white,
-                      ),
+                      onSelected: (v) {
+                        if (v == 'delete') _confirmDelete(context, ref);
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'delete', child: Text('Delete')),
+                      ],
                     ),
-                    onSelected: (v) {
-                      if (v == 'delete') _confirmDelete(context, ref);
-                    },
-                    itemBuilder: (_) => const [
-                      PopupMenuItem(value: 'delete', child: Text('Delete')),
-                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            project.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.label.copyWith(fontWeight: FontWeight.w600, fontSize: 15),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            children: [
+              Text(
+                '${project.tileCount} ${project.tileCount == 1 ? 'photo' : 'photos'}',
+                style: AppTypography.caption,
+              ),
+              if (showTips) ...[
+                Text(' · ', style: AppTypography.caption),
+                Icon(
+                  Icons.lightbulb_outline,
+                  size: 13,
+                  color: AppColors.accent,
+                ),
+                const SizedBox(width: 2),
+                Text(
+                  'Tips',
+                  style: AppTypography.caption.copyWith(
+                    color: AppColors.accent,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(AppSpacing.x3),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  project.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTypography.label,
-                ),
-                const SizedBox(height: AppSpacing.x1),
-                Row(
-                  children: [
-                    Text(
-                      '${project.tileCount} tiles',
-                      style: AppTypography.caption,
-                    ),
-                    if (showTips) ...[
-                      const SizedBox(width: AppSpacing.x2),
-                      const Icon(
-                        Icons.lightbulb_outline,
-                        size: 13,
-                        color: AppColors.accent,
-                      ),
-                      const SizedBox(width: 2),
-                      Text(
-                        'Tips',
-                        style: AppTypography.caption.copyWith(
-                          color: AppColors.accent,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ],
-            ),
+            ],
           ),
         ],
       ),
@@ -291,7 +337,7 @@ class _CardImage extends StatelessWidget {
     Widget placeholder() => Center(
       child: Icon(
         project.hasBase ? Icons.grid_on : Icons.image_outlined,
-        size: 40,
+        size: 32,
         color: AppColors.textMuted,
       ),
     );
@@ -324,38 +370,27 @@ class _CardImage extends StatelessWidget {
       }
     }
 
-    return ClipRRect(
-      borderRadius: const BorderRadius.vertical(
-        top: Radius.circular(AppRadius.card),
-      ),
-      child: SizedBox.expand(child: child),
-    );
+    return SizedBox.expand(child: child);
   }
 }
 
 class _EmptyGallery extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return ListView(
-      children: [
-        const SizedBox(height: 120),
-        const Icon(
-          Icons.auto_awesome_mosaic,
-          size: 72,
-          color: AppColors.textMuted,
-        ),
-        const SizedBox(height: AppSpacing.x4),
-        Center(
-          child: Text('Make your first mosaic', style: AppTypography.display),
-        ),
-        const SizedBox(height: AppSpacing.x2),
-        Center(
-          child: Text(
-            'Tap “New Mosaic” to begin',
-            style: AppTypography.body.copyWith(color: AppColors.textSecondary),
+    // A ListView so pull-to-refresh still works on an empty gallery.
+    return LayoutBuilder(
+      builder: (context, c) => ListView(
+        children: [
+          SizedBox(
+            height: c.maxHeight * 0.8,
+            child: const EmptyMessage(
+              icon: Icons.auto_awesome_mosaic_outlined,
+              title: 'Make your first mosaic',
+              subtitle: 'Tap “New mosaic” to turn a photo into art.',
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

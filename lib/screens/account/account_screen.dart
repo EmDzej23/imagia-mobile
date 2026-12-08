@@ -13,6 +13,8 @@ import '../../state/auth_controller.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
+import '../../theme/theme_mode.dart';
+import '../../widgets/segmented_selector.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/secondary_button.dart';
 import '../../print/print_catalog.dart' show isPrintRegionAllowed;
@@ -157,7 +159,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   List<Widget> _buildIapTiles() {
     if (_iapLoading) {
-      return const [
+      return [
         Padding(
           padding: EdgeInsets.all(AppSpacing.x4),
           child: Center(
@@ -340,12 +342,24 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 ],
               ),
             ),
+            const SizedBox(height: AppSpacing.x6),
+            const SectionLabel('Appearance'),
+            const SizedBox(height: AppSpacing.x2),
+            SegmentedSelector<AppThemeChoice>(
+              options: const [
+                SegmentOption(AppThemeChoice.system, 'System'),
+                SegmentOption(AppThemeChoice.light, 'Light'),
+                SegmentOption(AppThemeChoice.dark, 'Dark'),
+              ],
+              selected: ref.watch(themeChoiceProvider),
+              onSelected: (c) => ref.read(themeChoiceProvider.notifier).set(c),
+            ),
             // Token purchases are hidden during the free-render launch bridge —
             // except in debug, so the purchase UI can always be reached (and
             // photographed) on whichever device is to hand.
             if (!AppConfig.freeRenders || kDebugMode) ...[
               const SizedBox(height: AppSpacing.x6),
-              Text('Ultra HD download packs', style: AppTypography.label),
+              const SectionLabel('Ultra HD download packs'),
               const SizedBox(height: AppSpacing.x1),
               Text(
                 'Each one is a full-resolution download. Social and HD sizes are sold when you download.',
@@ -379,7 +393,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
               ),
             ],
             const SizedBox(height: AppSpacing.x6),
-            Text('Help & legal', style: AppTypography.label),
+            const SectionLabel('Help & legal'),
             const SizedBox(height: AppSpacing.x2),
             _LinkTile(
               icon: Icons.help_outline,
@@ -414,7 +428,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             TextButton.icon(
               onPressed: _deleting ? null : _confirmDeleteAccount,
               icon: _deleting
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 16,
                       height: 16,
                       child: CircularProgressIndicator(
@@ -455,7 +469,7 @@ class _LinkTile extends StatelessWidget {
             Icon(icon, size: 20, color: AppColors.textSecondary),
             const SizedBox(width: AppSpacing.x3),
             Expanded(child: Text(label, style: AppTypography.body)),
-            const Icon(Icons.chevron_right, color: AppColors.textMuted),
+            Icon(Icons.chevron_right, color: AppColors.textMuted),
           ],
         ),
       ),
@@ -502,7 +516,7 @@ class _PackageTile extends StatelessWidget {
               ),
             ),
             if (loading)
-              const SizedBox(
+              SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
@@ -524,7 +538,7 @@ class _PackageTile extends StatelessWidget {
                   child: Text(
                     '€${pkg.price.toStringAsFixed(2)}',
                     style: AppTypography.label.copyWith(
-                      color: AppColors.textPrimary,
+                      color: AppColors.onAccent,
                     ),
                   ),
                 ),
@@ -576,7 +590,7 @@ class _IapTile extends StatelessWidget {
               ),
             ),
             if (loading)
-              const SizedBox(
+              SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
@@ -598,7 +612,7 @@ class _IapTile extends StatelessWidget {
                   child: Text(
                     product.price,
                     style: AppTypography.label.copyWith(
-                      color: AppColors.textPrimary,
+                      color: AppColors.onAccent,
                     ),
                   ),
                 ),

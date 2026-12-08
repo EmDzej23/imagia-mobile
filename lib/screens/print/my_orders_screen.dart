@@ -26,7 +26,7 @@ class MyOrdersScreen extends ConsumerWidget {
           color: AppColors.accent,
           onRefresh: () async => ref.invalidate(printOrdersProvider),
           child: orders.when(
-            loading: () => const Center(
+            loading: () => Center(
               child: CircularProgressIndicator(color: AppColors.accent),
             ),
             error: (e, _) => Center(
@@ -141,7 +141,7 @@ class _OrderTile extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(AppRadius.control),
                   child: order.thumbnailUrl != null
                       ? ShimmerNetworkImage(url: order.thumbnailUrl!)
-                      : const ColoredBox(
+                      : ColoredBox(
                           color: AppColors.surfaceRaised,
                           child: Icon(
                             Icons.image_outlined,

@@ -39,7 +39,7 @@ class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
           shaderCallback: (bounds) => LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
-            colors: const [
+            colors: [
               AppColors.surfaceRaised,
               AppColors.border,
               AppColors.surfaceRaised,
@@ -199,7 +199,7 @@ class _ShimmerNetworkImageState extends State<ShimmerNetworkImage> {
         if (_bytes == null && !_failed)
           const GradientShimmerBox()
         else
-          const ColoredBox(color: AppColors.surfaceRaised),
+          ColoredBox(color: AppColors.surfaceRaised),
         if (_failed)
           ColoredBox(
             color: AppColors.surfaceRaised,

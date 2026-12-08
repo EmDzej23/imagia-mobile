@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.12.0+68
+version: 1.13.0+75
 
 environment:
   sdk: ^3.12.1
@@ -59,6 +59,7 @@ dependencies:
   in_app_purchase_storekit: ^0.4.10
   qr_flutter: ^4.1.0
   wakelock_plus: ^1.8.2
+  google_sign_in: ^7.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -104,6 +105,18 @@ flutter:
     - assets/wall.jpg
 
   fonts:
+    # Interface typeface (Pro tool look, 2026-12-08 — same as the web). SIL OFL 1.1,
+    # licence in assets/fonts/Geist-OFL.txt. Word art + video still draw with Inter.
+    - family: Geist
+      fonts:
+        - asset: assets/fonts/Geist-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Geist-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Geist-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Geist-Bold.ttf
+          weight: 700
     - family: Inter
       fonts:
         - asset: assets/fonts/Inter-Regular.ttf

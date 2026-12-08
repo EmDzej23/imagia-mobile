@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -5,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/widgets.dart';
 
 import 'parse_texts.dart' show isPhraseTooLong;
+import 'wordart_sprites.dart';
 
 /// Word-art (tile-less) renderer — a typographic portrait. Dart port of the web
 /// renderer `foto-mozaik/lib/wordart/wordart-renderer.ts`. Words are the ONLY
@@ -220,9 +222,87 @@ class WordArtPlacement {
 
 /// Result of the pure packing pass: the ground colour + placed words.
 class WordArtGeometry {
-  const WordArtGeometry({required this.ground, required this.placements});
+  const WordArtGeometry({
+    required this.ground,
+    required this.placements,
+    this.inks,
+    this.ink,
+  });
   final Color ground;
   final List<WordArtPlacement> placements;
+
+  /// What each placement's colour was computed from (same order as [placements]),
+  /// and the picture-wide inputs — kept so [recolorWordArt] can apply new colour
+  /// settings without packing again. Null on geometry made elsewhere.
+  final List<WordArtInk>? inks;
+  final WordArtInkContext? ink;
+}
+
+/// One placement's colour inputs: the photo colour under it (after the palette),
+/// the vividness, tone and lift it was inked with. [title] marks the photo title,
+/// whose colour can also be picked by hand.
+class WordArtInk {
+  const WordArtInk(this.r, this.g, this.b, this.vivid, this.tone, this.lift,
+      {this.title = false});
+  final double r, g, b, vivid, tone, lift;
+  final bool title;
+}
+
+class WordArtInkContext {
+  const WordArtInkContext(this.dark, this.bgLum, this.trueGround);
+  final bool dark;
+  final double bgLum;
+  final List<int> trueGround;
+}
+
+/// [params] with the settings that only change COLOURS (saturation, brightness,
+/// true colour, title colour) reset — two params with the same key pack the same
+/// layout, word for word.
+WordArtParams wordArtLayoutKey(WordArtParams p) => WordArtParams(
+      phrases: p.phrases,
+      palette: p.palette,
+      density: p.density,
+      rotation: p.rotation,
+      contrast: p.contrast,
+      ground: p.ground,
+      vivid: p.vivid,
+      empty: p.empty,
+      coverage: p.coverage,
+      seedNonce: p.seedNonce,
+      caption: p.caption,
+    );
+
+/// [geo] with every colour recomputed for [p] — exactly the colours packing with [p]
+/// gives, since the packer computes them from the same stored inputs with the same
+/// function. Only valid when [p] has the same [wordArtLayoutKey] as the params [geo]
+/// was packed with; null when [geo] carries no colour inputs.
+WordArtGeometry? recolorWordArt(WordArtGeometry geo, WordArtParams p) {
+  final inks = geo.inks, ctx = geo.ink;
+  if (inks == null || ctx == null || inks.length != geo.placements.length) {
+    return null;
+  }
+  final trueGround = p.trueColor ? ctx.trueGround : null;
+  final chosen = _parseCssColor(p.captionColor);
+  final out = <WordArtPlacement>[];
+  for (var i = 0; i < inks.length; i++) {
+    final k = inks[i], pl = geo.placements[i];
+    final col = k.title && chosen != null
+        ? chosen
+        : _inkColor(k.r, k.g, k.b, k.vivid, k.tone, ctx.dark, ctx.bgLum, k.lift,
+            p.saturate, p.brightness, trueGround);
+    out.add(WordArtPlacement(
+      cx: pl.cx,
+      cy: pl.cy,
+      size: pl.size,
+      angle: pl.angle,
+      weight: pl.weight,
+      lines: pl.lines,
+      lineWidths: pl.lineWidths,
+      color: col,
+    ));
+  }
+  return WordArtGeometry(
+      ground: geo.ground, placements: out, inks: inks, ink: ctx);
 }
 
 // ── small internal carriers ────────────────────────────────────────────────
@@ -231,6 +311,30 @@ class _Measured {
   final List<String> words;
   final List<double> widths; // per-unit (measured at 100px / 100)
   final double spaceW;
+
+  /// The phrase wrapped onto 1, 2, 3 lines. It depends only on the phrase, not on
+  /// the size being tried, yet was recomputed for every candidate size of every
+  /// attempt — kept here instead (same numbers, computed once).
+  final List<_Wrap?> _wraps = List<_Wrap?>.filled(_maxLines, null);
+  _Wrap wrap(int lines) =>
+      _wraps[lines - 1] ??= _Wrap(_wrapToLines(words, widths, spaceW, lines));
+}
+
+class _Wrap {
+  _Wrap(this.lines)
+      : mw = _maxWidth(lines),
+        hPer = _lineInk + (lines.length - 1) * _lineStep;
+  final List<_Line> lines;
+  final double mw; // widest line (per unit)
+  final double hPer; // block height (per unit)
+
+  static double _maxWidth(List<_Line> lns) {
+    var mw = 0.0;
+    for (final ln in lns) {
+      if (ln.w > mw) mw = ln.w;
+    }
+    return mw;
+  }
 }
 
 class _Line {
@@ -243,6 +347,16 @@ class _Line {
 class _Obb {
   _Obb(this.cx, this.cy, this.hw, this.hh, this.cs, this.sn);
   final double cx, cy, hw, hh, cs, sn;
+}
+
+/// Whether axis (lx, ly) separates boxes [a] and [b] (centres [dx], [dy] apart).
+bool _separated(_Obb a, _Obb b, double dx, double dy, double lx, double ly) {
+  final dist = (dx * lx + dy * ly).abs();
+  final ra = (a.hw * (a.cs * lx + a.sn * ly)).abs() +
+      (a.hh * (-a.sn * lx + a.cs * ly)).abs();
+  final rb = (b.hw * (b.cs * lx + b.sn * ly)).abs() +
+      (b.hh * (-b.sn * lx + b.cs * ly)).abs();
+  return dist > ra + rb;
 }
 
 double Function() _makeRng(int seed) {
@@ -467,20 +581,13 @@ class _CaptionBox {
 
 /// The title — one large horizontal phrase in the bottom-left, always upper-cased —
 /// or null when there is none. Mirrors the web renderer's caption sizing.
-_CaptionBox? _captionBox(WordArtParams p, double w, double h) {
+_CaptionBox? _captionBox(WordArtParams p, double w, double h,
+    [WordArtMetrics? metrics]) {
   final text = p.caption.trim().replaceAll(RegExp(r'\s+'), ' ').toUpperCase();
   if (text.isEmpty) return null;
   final longSide = math.max(w, h);
   final maxWord = math.max(16.0, p.density * (longSide / _referenceLong));
-  final tp = TextPainter(
-    text: TextSpan(
-      text: text,
-      style: const TextStyle(
-          fontFamily: 'Inter', fontWeight: FontWeight.w900, fontSize: 100),
-    ),
-    textDirection: TextDirection.ltr,
-  )..layout();
-  final capUnitW = math.max(1e-3, tp.width / 100.0);
+  final capUnitW = math.max(1e-3, _measure100(metrics, 900, text) / 100.0);
   final pad = longSide * 0.04;
   final targetW = w * 0.42; // aim ~42% of the width
   final maxCapW = w - 2 * pad; // never overflow the margins
@@ -558,27 +665,139 @@ Future<WordArtCaptionMask?> buildWordArtCaptionMask(
 
 /// [buildWordArtGeometry] with the title fill: rasterises the title mask first.
 /// Use this wherever the result is shown or exported.
+///
+/// The packing itself runs on a background isolate: it is pure arithmetic once the
+/// text is measured, and on a phone it took long enough (hundreds of ms to seconds)
+/// to freeze the studio on every settings change. Text can only be measured on the
+/// UI isolate, so every width the packer can ask for is measured here first and
+/// handed over — the numbers are the same ones it would have measured itself, so
+/// the layout is identical. Falls back to packing here if the isolate fails.
 Future<WordArtGeometry> buildWordArtGeometryAsync(
-    Uint8List rgba, int sw, int sh, double w, double h, WordArtParams p) async {
+  Uint8List rgba,
+  int sw,
+  int sh,
+  double w,
+  double h,
+  WordArtParams p,
+) async {
+  final t = Stopwatch()..start();
   final mask = await buildWordArtCaptionMask(p, w, h);
-  return buildWordArtGeometry(rgba, sw, sh, w, h, p, captionMask: mask);
+  final tMask = t.elapsedMilliseconds;
+  final metrics = WordArtMetrics.measure(p);
+  final tMeasure = t.elapsedMilliseconds - tMask;
+  final job = _PackJob(rgba, sw, sh, w, h, p, mask, metrics);
+  try {
+    final geo = await _packOffThread(job);
+    // ignore: avoid_print
+    print('[wordart] title mask ${tMask}ms, measure ${tMeasure}ms, '
+        'pack ${t.elapsedMilliseconds - tMask - tMeasure}ms');
+    return geo;
+  } catch (e) {
+    // ignore: avoid_print
+    print('[wordart] background packing failed, packing here: $e');
+    return job.run();
+  }
 }
+
+/// Everything the packer needs, as one plain object to hand to another isolate.
+class _PackJob {
+  const _PackJob(
+      this.rgba, this.sw, this.sh, this.w, this.h, this.p, this.mask, this.metrics);
+  final Uint8List rgba;
+  final int sw, sh;
+  final double w, h;
+  final WordArtParams p;
+  final WordArtCaptionMask? mask;
+  final WordArtMetrics metrics;
+
+  WordArtGeometry run() => buildWordArtGeometry(rgba, sw, sh, w, h, p,
+      captionMask: mask, metrics: metrics);
+}
+
+/// Kept a plain (non-async) top-level function on purpose: a closure created inside an
+/// `async` function can drag that function's whole state — futures included — along
+/// with it, and the isolate refuses to send that. This closure holds only [job].
+Future<WordArtGeometry> _packOffThread(_PackJob job) =>
+    Isolate.run(job.run, debugName: 'wordart-pack');
+
+/// The phrases the packer uses: trimmed, inner whitespace collapsed, over-long ones
+/// dropped, and 'WORD' when nothing is left.
+List<String> _cleanPhrases(WordArtParams p) {
+  final phrases = p.phrases
+      .map((s) => s.trim().replaceAll(RegExp(r'\s+'), ' '))
+      .where((s) => s.isNotEmpty && !isPhraseTooLong(s))
+      .toList();
+  if (phrases.isEmpty) phrases.add('WORD');
+  return phrases;
+}
+
+/// Inter advance widths at 100 px, keyed `weight|text` — every string the packer
+/// measures (each phrase's words and the space, at both weights, and the title).
+/// Measured on the UI isolate so the packing can run on another one.
+class WordArtMetrics {
+  const WordArtMetrics(this.widths);
+  final Map<String, double> widths;
+
+  static WordArtMetrics measure(WordArtParams p) {
+    final out = <String, double>{};
+    void add(int weight, String s) =>
+        out.putIfAbsent('$weight|$s', () => _textWidth100(weight, s));
+    for (final phrase in _cleanPhrases(p)) {
+      final words = phrase.split(' ');
+      for (final weight in const [800, 900]) {
+        for (final wd in words) {
+          add(weight, wd);
+        }
+        if (words.length > 1) add(weight, ' ');
+      }
+    }
+    final cap = p.caption.trim().replaceAll(RegExp(r'\s+'), ' ').toUpperCase();
+    if (cap.isNotEmpty) add(900, cap);
+    return WordArtMetrics(out);
+  }
+}
+
+/// Widths already measured, for the life of the app: a word's width never changes,
+/// and measuring is slow on a weak phone (several ms per word), so each settings
+/// change used to re-measure every word of every phrase before packing.
+final Map<String, double> _widthCache = {};
+
+double _textWidth100(int weight, String s) =>
+    _widthCache['$weight|$s'] ??= _measureNow(weight, s);
+
+double _measureNow(int weight, String s) {
+  final tp = TextPainter(
+    text: TextSpan(
+      text: s,
+      style: TextStyle(
+        fontFamily: 'Inter',
+        fontWeight: weight == 900 ? FontWeight.w900 : FontWeight.w800,
+        fontSize: 100,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+  )..layout();
+  final w = tp.width;
+  tp.dispose();
+  return w;
+}
+
+/// Width at 100 px: from [metrics] when given (background isolate), else measured.
+double _measure100(WordArtMetrics? metrics, int weight, String s) =>
+    metrics?.widths['$weight|$s'] ?? _textWidth100(weight, s);
+
 
 /// Pure packing pass. [rgba] is the pre-sampled base buffer (sw×sh) — it is NOT
 /// re-sampled here. [w]/[h] are the OUTPUT dimensions. Without a [captionMask] the
 /// title gets no fill words (see [buildWordArtGeometryAsync]).
 WordArtGeometry buildWordArtGeometry(
     Uint8List rgba, int sw, int sh, double w, double h, WordArtParams p,
-    {WordArtCaptionMask? captionMask}) {
+    {WordArtCaptionMask? captionMask, WordArtMetrics? metrics}) {
   if (w < 2 || h < 2) {
     return const WordArtGeometry(ground: Color(0xFF000000), placements: []);
   }
 
-  final phrases = p.phrases
-      .map((s) => s.trim().replaceAll(RegExp(r'\s+'), ' '))
-      .where((s) => s.isNotEmpty && !isPhraseTooLong(s))
-      .toList();
-  if (phrases.isEmpty) phrases.add('WORD');
+  final phrases = _cleanPhrases(p);
 
   final base = rgba;
   final np = sw * sh;
@@ -743,58 +962,39 @@ WordArtGeometry buildWordArtGeometry(
 
   // Collision via a spatial hash of placed oriented boxes.
   final bucket = math.max(4.0, minWord);
-  final hash = <int, List<int>>{};
+  // A flat grid of buckets over the canvas (was a hash map keyed per bucket). Bucket
+  // indices are clamped to the grid: a box reaching past an edge lands in the edge
+  // buckets, and queries clamp the same way, so every pair that could overlap is
+  // still tested exactly — only the lookup is cheaper.
   final boxes = <_Obb>[];
-  const hb = 100003;
-  int bkey(int ix, int iy) {
-    final a = ((ix % hb) + hb) % hb;
-    final b = ((iy % hb) + hb) % hb;
-    return a * 131071 + b;
-  }
+  final gw = (w / bucket).floor() + 1, gh = (h / bucket).floor() + 1;
+  final grid = List<List<int>?>.filled(gw * gh, null);
+  int gx(int ix) => ix < 0 ? 0 : (ix >= gw ? gw - 1 : ix);
+  int gy(int iy) => iy < 0 ? 0 : (iy >= gh ? gh - 1 : iy);
 
   double envX(_Obb o) => (o.hw * o.cs).abs() + (o.hh * o.sn).abs();
   double envY(_Obb o) => (o.hw * o.sn).abs() + (o.hh * o.cs).abs();
 
+  // Separating-axis test on the four box axes, in the same order as before but
+  // without building a list of them on every call.
   bool obbOverlap(_Obb a, _Obb b) {
     final dx = b.cx - a.cx, dy = b.cy - a.cy;
-    final axes = [a.cs, a.sn, -a.sn, a.cs, b.cs, b.sn, -b.sn, b.cs];
-    for (var i = 0; i < 8; i += 2) {
-      final lx = axes[i], ly = axes[i + 1];
-      final dist = (dx * lx + dy * ly).abs();
-      final ra = (a.hw * (a.cs * lx + a.sn * ly)).abs() +
-          (a.hh * (-a.sn * lx + a.cs * ly)).abs();
-      final rb = (b.hw * (b.cs * lx + b.sn * ly)).abs() +
-          (b.hh * (-b.sn * lx + b.cs * ly)).abs();
-      if (dist > ra + rb) return false;
-    }
-    return true;
+    return !_separated(a, b, dx, dy, a.cs, a.sn) &&
+        !_separated(a, b, dx, dy, -a.sn, a.cs) &&
+        !_separated(a, b, dx, dy, b.cs, b.sn) &&
+        !_separated(a, b, dx, dy, -b.sn, b.cs);
   }
 
-  bool collides(_Obb o) {
-    final ex = envX(o), ey = envY(o);
-    final i0 = ((o.cx - ex) / bucket).floor(), i1 = ((o.cx + ex) / bucket).floor();
-    final j0 = ((o.cy - ey) / bucket).floor(), j1 = ((o.cy + ey) / bucket).floor();
-    for (var ix = i0; ix <= i1; ix++) {
-      for (var iy = j0; iy <= j1; iy++) {
-        final arr = hash[bkey(ix, iy)];
-        if (arr == null) continue;
-        for (final bi in arr) {
-          if (obbOverlap(o, boxes[bi])) return true;
-        }
-      }
-    }
-    return false;
-  }
-
-  // Like collides but ignores one box (the title's own reservation, so the title
-  // fill can pack INSIDE the title box while still avoiding every other word).
+  // Whether [o] overlaps any placed box, ignoring box [exceptIdx] (the title's own
+  // reservation, so the title fill can pack INSIDE the title box while still
+  // avoiding every other word); -1 ignores none.
   bool collidesExcept(_Obb o, int exceptIdx) {
     final ex = envX(o), ey = envY(o);
     final i0 = ((o.cx - ex) / bucket).floor(), i1 = ((o.cx + ex) / bucket).floor();
     final j0 = ((o.cy - ey) / bucket).floor(), j1 = ((o.cy + ey) / bucket).floor();
-    for (var ix = i0; ix <= i1; ix++) {
-      for (var iy = j0; iy <= j1; iy++) {
-        final arr = hash[bkey(ix, iy)];
+    for (var ix = gx(i0), ixe = gx(i1); ix <= ixe; ix++) {
+      for (var iy = gy(j0), iye = gy(j1); iy <= iye; iy++) {
+        final arr = grid[iy * gw + ix];
         if (arr == null) continue;
         for (final bi in arr) {
           if (bi != exceptIdx && obbOverlap(o, boxes[bi])) return true;
@@ -804,17 +1004,20 @@ WordArtGeometry buildWordArtGeometry(
     return false;
   }
 
+  bool collides(_Obb o) => collidesExcept(o, -1);
+
   void insert(_Obb o) {
     final bi = boxes.length;
     boxes.add(o);
     final ex = envX(o), ey = envY(o);
     final i0 = ((o.cx - ex) / bucket).floor(), i1 = ((o.cx + ex) / bucket).floor();
     final j0 = ((o.cy - ey) / bucket).floor(), j1 = ((o.cy + ey) / bucket).floor();
-    for (var ix = i0; ix <= i1; ix++) {
-      for (var iy = j0; iy <= j1; iy++) {
-        (hash[bkey(ix, iy)] ??= <int>[]).add(bi);
+    for (var ix = gx(i0), ixe = gx(i1); ix <= ixe; ix++) {
+      for (var iy = gy(j0), iye = gy(j1); iy <= iye; iy++) {
+        (grid[iy * gw + ix] ??= <int>[]).add(bi);
       }
     }
+
   }
 
   final rnd = _makeRng(1000 + p.seedNonce * 7919);
@@ -825,18 +1028,7 @@ WordArtGeometry buildWordArtGeometry(
     final key = '$weight|$phrase';
     final hit = measureCache[key];
     if (hit != null) return hit;
-    final fw = weight == 900 ? FontWeight.w900 : FontWeight.w800;
-    double measure(String s) {
-      final tp = TextPainter(
-        text: TextSpan(
-          text: s,
-          style: TextStyle(
-              fontFamily: 'Inter', fontWeight: fw, fontSize: 100),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      return tp.width;
-    }
+    double measure(String s) => _measure100(metrics, weight, s);
 
     final pw = phrase.split(' ');
     final widths = [for (final wd in pw) measure(wd) / 100.0];
@@ -855,6 +1047,7 @@ WordArtGeometry buildWordArtGeometry(
   }
 
   final placements = <WordArtPlacement>[];
+  final inks = <WordArtInk>[]; // colour inputs, parallel to placements
   final fillAmt = (1 - emptyAmt) * 0.5;
   // Fair phrase distribution: round-robin on placement count (pick the least-used, random
   // among ties) so no phrase hogs the big/medium slots. Matches the web renderer.
@@ -918,12 +1111,8 @@ WordArtGeometry buildWordArtGeometry(
       var bLines = <_Line>[];
       var bMw = 0.0, bHPer = 0.0;
       for (var l = 1; l <= maxL; l++) {
-        final lns = _wrapToLines(m.words, m.widths, m.spaceW, l);
-        var mw = 0.0;
-        for (final ln in lns) {
-          if (ln.w > mw) mw = ln.w;
-        }
-        final hPer = _lineInk + (lns.length - 1) * _lineStep;
+        final wr = m.wrap(l);
+        final lns = wr.lines, mw = wr.mw, hPer = wr.hPer;
         final awPer = mw * cAbs + hPer * sAbs;
         final ahPer = mw * sAbs + hPer * cAbs;
         final fF = s / math.max(awPer, ahPer);
@@ -986,6 +1175,7 @@ WordArtGeometry buildWordArtGeometry(
       }
       final col = _inkColor(cr, cg, cb, cellVivid, tone, dark, bgLum, cellLift,
           boostSat, boostBright, trueGround);
+      inks.add(WordArtInk(cr, cg, cb, cellVivid, tone, cellLift));
       placements.add(WordArtPlacement(
         cx: px,
         cy: py,
@@ -1004,7 +1194,7 @@ WordArtGeometry buildWordArtGeometry(
   // Optional photo title — one large horizontal word reserved in the bottom-left; the fill
   // packs around its box (inserted BEFORE the loop). It's ADDED LAST (after the title
   // fill below) so it paints on top of its fill words, as on the web.
-  final cap = _captionBox(p, w, h);
+  final cap = _captionBox(p, w, h, metrics);
   var capBoxIdx = -1;
   if (cap != null) {
     // Margin absorbs the app↔server glyph-rasteriser difference (same as the web).
@@ -1180,12 +1370,8 @@ WordArtGeometry buildWordArtGeometry(
           var bLines = <_Line>[];
           var bMw = 0.0, bHPer = 0.0;
           for (var l = 1; l <= maxL; l++) {
-            final lns = _wrapToLines(m.words, m.widths, m.spaceW, l);
-            var mwid = 0.0;
-            for (final ln in lns) {
-              if (ln.w > mwid) mwid = ln.w;
-            }
-            final hPer = _lineInk + (lns.length - 1) * _lineStep;
+            final wr = m.wrap(l);
+            final lns = wr.lines, mwid = wr.mw, hPer = wr.hPer;
             final fF = s / math.max(mwid, hPer);
             if (fF > bF) {
               bF = fF;
@@ -1234,6 +1420,7 @@ WordArtGeometry buildWordArtGeometry(
             color: _inkColor(cr, cg, cb, vivid, 0.6, dark, bgLum, 0, boostSat,
                 boostBright, trueGround),
           ));
+          inks.add(WordArtInk(cr, cg, cb, vivid, 0.6, 0));
           break;
         }
       }
@@ -1245,19 +1432,22 @@ WordArtGeometry buildWordArtGeometry(
   if (cap != null) {
     Color capCol;
     final chosen = _parseCssColor(p.captionColor);
+    // The photo colour is read either way (cheap), so a recolour can switch between
+    // a picked and an automatic title colour.
+    final cj = (by(cap.cy) * sw + bx(cap.cx)) * 4;
+    var ccr = base[cj].toDouble(),
+        ccg = base[cj + 1].toDouble(),
+        ccb = base[cj + 2].toDouble();
+    if (palette != null) {
+      final pc = _nearest(palette, ccr, ccg, ccb);
+      ccr = pc[0];
+      ccg = pc[1];
+      ccb = pc[2];
+    }
+    inks.add(WordArtInk(ccr, ccg, ccb, vivid, 1, 0, title: true));
     if (chosen != null) {
       capCol = chosen;
     } else {
-      final cj = (by(cap.cy) * sw + bx(cap.cx)) * 4;
-      var ccr = base[cj].toDouble(),
-          ccg = base[cj + 1].toDouble(),
-          ccb = base[cj + 2].toDouble();
-      if (palette != null) {
-        final pc = _nearest(palette, ccr, ccg, ccb);
-        ccr = pc[0];
-        ccg = pc[1];
-        ccb = pc[2];
-      }
       capCol = _inkColor(ccr, ccg, ccb, vivid, 1, dark, bgLum, 0, boostSat,
           boostBright, trueGround);
     }
@@ -1273,7 +1463,12 @@ WordArtGeometry buildWordArtGeometry(
     ));
   }
 
-  return WordArtGeometry(ground: ground, placements: placements);
+  return WordArtGeometry(
+    ground: ground,
+    placements: placements,
+    inks: inks.length == placements.length ? inks : null,
+    ink: WordArtInkContext(dark, bgLum, [_c255(mr), _c255(mg), _c255(mb)]),
+  );
 }
 
 /// Paints the ground then each placed phrase (stroke + fill, rotated).
@@ -1288,58 +1483,69 @@ class WordArtPainter extends CustomPainter {
       Paint()..color = geo.ground,
     );
     for (final pl in geo.placements) {
-      canvas.save();
-      canvas.translate(pl.cx, pl.cy);
-      if (pl.angle != 0) canvas.rotate(pl.angle);
-      final fw = pl.weight == 900 ? FontWeight.w900 : FontWeight.w800;
-      final lineH = pl.size * _lineStep;
-      final strokeW = pl.size * _inkStroke;
-      var ly = -((pl.lines.length - 1) * lineH) / 2;
-      for (final ln in pl.lines) {
-        // Stroke first (fattens the glyph), then fill on top — same colour.
-        final strokePaint = Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = strokeW
-          ..strokeJoin = StrokeJoin.round
-          ..color = pl.color;
-        final tpStroke = TextPainter(
-          text: TextSpan(
-            text: ln,
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontWeight: fw,
-              fontSize: pl.size,
-              foreground: strokePaint,
-            ),
-          ),
-          textAlign: TextAlign.center,
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tpStroke.paint(
-            canvas, Offset(-tpStroke.width / 2, ly - tpStroke.height / 2));
-
-        final tpFill = TextPainter(
-          text: TextSpan(
-            text: ln,
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontWeight: fw,
-              fontSize: pl.size,
-              color: pl.color,
-            ),
-          ),
-          textAlign: TextAlign.center,
-          textDirection: TextDirection.ltr,
-        )..layout();
-        tpFill.paint(canvas, Offset(-tpFill.width / 2, ly - tpFill.height / 2));
-        ly += lineH;
-      }
-      canvas.restore();
+      paintWordArtPlacement(canvas, pl);
     }
   }
 
   @override
   bool shouldRepaint(covariant WordArtPainter old) => old.geo != geo;
+}
+
+/// Draws one placed phrase (stroke + fill, rotated) — [WordArtPainter]'s loop body,
+/// shared with the chunked recording in [prepareWordArtPicture].
+void paintWordArtPlacement(
+  Canvas canvas,
+  WordArtPlacement pl, [
+  double scale = 1,
+]) {
+  canvas.save();
+  canvas.translate(pl.cx * scale, pl.cy * scale);
+  if (pl.angle != 0) canvas.rotate(pl.angle);
+  final fw = pl.weight == 900 ? FontWeight.w900 : FontWeight.w800;
+  final size = pl.size * scale;
+  final lineH = size * _lineStep;
+  final strokeW = size * _inkStroke;
+  var ly = -((pl.lines.length - 1) * lineH) / 2;
+  for (final ln in pl.lines) {
+    // Stroke first (fattens the glyph), then fill on top — same colour.
+    final tpStroke = TextPainter(
+      text: TextSpan(
+        text: ln,
+        style: TextStyle(
+          fontFamily: 'Inter',
+          fontWeight: fw,
+          fontSize: size,
+          foreground: Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = strokeW
+            ..strokeJoin = StrokeJoin.round
+            ..color = pl.color,
+        ),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tpStroke.paint(
+      canvas,
+      Offset(-tpStroke.width / 2, ly - tpStroke.height / 2),
+    );
+    final tpFill = TextPainter(
+      text: TextSpan(
+        text: ln,
+        style: TextStyle(
+          fontFamily: 'Inter',
+          fontWeight: fw,
+          fontSize: size,
+          color: pl.color,
+        ),
+      ),
+      textAlign: TextAlign.center,
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tpFill.paint(canvas, Offset(-tpFill.width / 2, ly - tpFill.height / 2));
+    ly += lineH;
+  }
+  canvas.restore();
 }
 
 /// Rasterise the word-art geometry to a [ui.Image] (preview + export).
@@ -1361,30 +1567,148 @@ Future<ui.Image> renderWordArtCrop(
   int outW,
   int outH,
 ) async {
+  try {
+    return (await renderWordArtSprites(geo, crop, outW, outH))!;
+  } catch (e) {
+    // ignore: avoid_print
+    print('[wordart] stencils failed, drawing text: $e');
+    return _renderWordArtVector(geo, w, h, crop, outW, outH);
+  }
+}
+
+/// Real text through the recorded picture — slow on a weak phone, kept only as the
+/// fallback for [renderWordArtSprites].
+Future<ui.Image> _renderWordArtVector(
+  WordArtGeometry geo,
+  int w,
+  int h,
+  ui.Rect crop,
+  int outW,
+  int outH,
+) async {
   final recorder = ui.PictureRecorder();
-  final canvas =
-      Canvas(recorder, ui.Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble()));
+  final canvas = Canvas(
+    recorder,
+    ui.Rect.fromLTWH(0, 0, outW.toDouble(), outH.toDouble()),
+  );
   canvas.scale(outW / crop.width, outH / crop.height);
   canvas.translate(-crop.left, -crop.top);
-  // The painter still needs the FULL size: it fills the ground across the whole
-  // picture, and a crop-sized rect would leave the window's edges bare.
-  WordArtPainter(geo).paint(canvas, Size(w.toDouble(), h.toDouble()));
+  canvas.drawPicture(await _wordArtPictureAsync(geo, w, h));
   final pic = recorder.endRecording();
   final img = await pic.toImage(outW, outH);
   pic.dispose();
   return img;
 }
 
-Future<ui.Image> renderWordArtImage(
-    WordArtGeometry geo, int w, int h) async {
+Future<ui.Image> renderWordArtImage(WordArtGeometry geo, int w, int h) async {
   final recorder = ui.PictureRecorder();
-  final canvas =
-      Canvas(recorder, Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()));
-  WordArtPainter(geo).paint(canvas, Size(w.toDouble(), h.toDouble()));
+  final canvas = Canvas(
+    recorder,
+    Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+  );
+  canvas.drawPicture(await _wordArtPictureAsync(geo, w, h));
   final pic = recorder.endRecording();
   final img = await pic.toImage(w, h);
   pic.dispose();
   return img;
+}
+
+/// The geometry drawn once into a [ui.Picture], kept per geometry, size and scale.
+///
+/// Laying out thousands of words is the expensive part of drawing word art, and it
+/// used to be redone for the preview AND for every sharp re-render after a zoom or
+/// pan. Recorded once, each later render just replays the recording. Two are kept per
+/// geometry at most: full layout size (zoom crops) and the preview's own size.
+final Expando<List<_RecordedWordArt>> _recorded = Expando('wordArtPicture');
+
+class _RecordedWordArt {
+  _RecordedWordArt(this.w, this.h, this.scale, this.picture);
+  final int w, h;
+  final double scale;
+  final ui.Picture picture;
+}
+
+ui.Picture? _cached(WordArtGeometry geo, int w, int h, double scale) {
+  for (final r in _recorded[geo] ?? const <_RecordedWordArt>[]) {
+    if (r.w == w && r.h == h && r.scale == scale) return r.picture;
+  }
+  return null;
+}
+
+/// Records the geometry (at [scale] × the layout size) a few hundred words at a time,
+/// giving the frame back in between.
+///
+/// Laying out the words is UI-thread work (text can't be shaped elsewhere), and for
+/// thousands of words on a slow Android phone it froze the whole app for seconds
+/// after every settings change. In slices the spinner keeps turning and touches keep
+/// working; the total work is the same. Returns false, having stored nothing, when
+/// [isCancelled] turns true between slices (the settings moved on — the picture is
+/// stale before it is finished).
+Future<bool> prepareWordArtPicture(
+  WordArtGeometry geo,
+  int w,
+  int h, {
+  double scale = 1,
+  bool Function()? isCancelled,
+  int sliceWords = 150,
+}) async {
+  if (_cached(geo, w, h, scale) != null) return true;
+  final cw = w * scale, ch = h * scale;
+  final slices = <ui.Picture>[];
+  final all = geo.placements;
+  for (var at = 0; at < all.length; at += sliceWords) {
+    if (isCancelled?.call() ?? false) {
+      for (final p in slices) {
+        p.dispose();
+      }
+      return false;
+    }
+    final rec = ui.PictureRecorder();
+    final c = Canvas(rec, Rect.fromLTWH(0, 0, cw, ch));
+    for (var i = at; i < all.length && i < at + sliceWords; i++) {
+      paintWordArtPlacement(c, all[i], scale);
+    }
+    slices.add(rec.endRecording());
+    // Let a frame through (spinner, gestures) before the next slice.
+    await Future<void>.delayed(Duration.zero);
+  }
+  final rec = ui.PictureRecorder();
+  final c = Canvas(rec, Rect.fromLTWH(0, 0, cw, ch));
+  c.drawRect(Rect.fromLTWH(0, 0, cw, ch), Paint()..color = geo.ground);
+  for (final p in slices) {
+    c.drawPicture(p);
+  }
+  final list = _recorded[geo] ??= <_RecordedWordArt>[];
+  if (list.length >= 2) list.removeAt(0).picture.dispose();
+  list.add(_RecordedWordArt(w, h, scale, rec.endRecording()));
+  return true;
+}
+
+Future<ui.Picture> _wordArtPictureAsync(WordArtGeometry geo, int w, int h) async {
+  await prepareWordArtPicture(geo, w, h);
+  return _cached(geo, w, h, 1)!;
+}
+
+/// The whole picture at [outW]×[outH] (the studio preview): recorded at that size —
+/// glyphs rasterised where they land, not scaled down from the 2400 px layout — and
+/// in slices. Null when [isCancelled] turned true on the way.
+Future<ui.Image?> renderWordArtPreview(
+  WordArtGeometry geo,
+  int w,
+  int h,
+  int outW,
+  int outH, {
+  bool Function()? isCancelled,
+}) async {
+  final full = ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
+  try {
+    return await renderWordArtSprites(geo, full, outW, outH,
+        isCancelled: isCancelled);
+  } catch (e) {
+    // ignore: avoid_print
+    print('[wordart] stencils failed, drawing text: $e');
+    return _renderWordArtVector(geo, w, h, full, outW, outH);
+  }
 }
 
 /// Serialise a computed layout into the shape the server's `bakedLayout` expects

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/step_header.dart' show StepHeader;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/print_api.dart';
@@ -122,11 +124,13 @@ class _ShippingAddressScreenState extends ConsumerState<ShippingAddressScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Shipping address')),
+      appBar: AppBar(),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.screen),
           children: [
+            const StepHeader(step: 1, total: 2, title: 'Where should we send it?', subtitle: 'Used only to deliver this order.'),
+            const SizedBox(height: AppSpacing.x6),
             _field(
               'Full name',
               _name,

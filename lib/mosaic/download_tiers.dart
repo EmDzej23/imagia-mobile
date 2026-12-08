@@ -84,3 +84,7 @@ String printCmRange(double longPx) {
   // Word joiners: "100–120" never breaks at the dash.
   return lo == hi ? '$lo' : '$lo\u2060–\u2060$hi';
 }
+
+/// The biggest print a file stays sharp at (200 dpi), rounded down to 10 cm — the
+/// popup's Ultra HD line. Same as the web popup.
+int printCmAt200(double longPx) => math.max(10, ((longPx / 200) * 2.54 / 10).floor() * 10);

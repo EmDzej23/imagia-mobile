@@ -19,11 +19,13 @@ class RenderIndicatorOverlay extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rendering = ref.watch(renderControllerProvider
-        .select((s) => s.phase == RenderPhase.rendering));
+    final rendering = ref.watch(
+      renderControllerProvider.select((s) => s.phase == RenderPhase.rendering),
+    );
     final onRenderScreen = ref.watch(onRenderScreenProvider);
     final printing = ref.watch(
-        printJobControllerProvider.select((s) => s.isProcessing));
+      printJobControllerProvider.select((s) => s.isProcessing),
+    );
     final onPrintScreen = ref.watch(onPrintProcessingScreenProvider);
 
     final pills = <Widget>[
@@ -83,7 +85,9 @@ class _Pill extends StatelessWidget {
         type: MaterialType.transparency,
         child: Container(
           padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.x4, vertical: AppSpacing.x3),
+            horizontal: AppSpacing.x4,
+            vertical: AppSpacing.x3,
+          ),
           decoration: BoxDecoration(
             gradient: AppGradients.brand,
             borderRadius: BorderRadius.circular(AppRadius.card),
@@ -91,23 +95,34 @@ class _Pill extends StatelessWidget {
           ),
           child: Row(
             children: [
-              const SizedBox(
+              SizedBox(
                 width: 18,
                 height: 18,
                 child: CircularProgressIndicator(
-                    strokeWidth: 2, color: AppColors.textPrimary),
+                  strokeWidth: 2,
+                  color: AppColors.onAccent,
+                ),
               ),
               const SizedBox(width: AppSpacing.x3),
               Expanded(
-                child: Text(label,
-                    style: AppTypography.label
-                        .copyWith(color: AppColors.textPrimary)),
+                child: Text(
+                  label,
+                  style: AppTypography.label.copyWith(
+                    color: AppColors.onAccent,
+                  ),
+                ),
               ),
-              Text('Tap to view',
-                  style: AppTypography.caption
-                      .copyWith(color: AppColors.textPrimary)),
-              const Icon(Icons.chevron_right,
-                  color: AppColors.textPrimary, size: 18),
+              Text(
+                'Tap to view',
+                style: AppTypography.caption.copyWith(
+                  color: AppColors.onAccent,
+                ),
+              ),
+              Icon(
+                Icons.chevron_right,
+                color: AppColors.textPrimary,
+                size: 18,
+              ),
             ],
           ),
         ),

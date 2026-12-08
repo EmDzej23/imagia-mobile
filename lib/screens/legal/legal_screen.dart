@@ -223,7 +223,7 @@ class LegalScreen extends StatelessWidget {
                         child: Container(
                           width: 5,
                           height: 5,
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             color: AppColors.accent,
                             shape: BoxShape.circle,
                           ),

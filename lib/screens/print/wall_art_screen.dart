@@ -268,7 +268,7 @@ class _WallArtScreenState extends ConsumerState<WallArtScreen> {
                 ),
               )
             : _mosaic == null
-            ? const Center(
+            ? Center(
                 child: CircularProgressIndicator(color: AppColors.accent),
               )
             : _content(),
@@ -337,14 +337,20 @@ class _WallArtScreenState extends ConsumerState<WallArtScreen> {
         ),
         // Controls.
         Container(
-          decoration: const BoxDecoration(
+          decoration: BoxDecoration(
             color: AppColors.surface,
             borderRadius: BorderRadius.vertical(
-              top: Radius.circular(AppRadius.card),
+              top: Radius.circular(AppRadius.card + 6),
             ),
+            border: Border(top: BorderSide(color: AppColors.border)),
           ),
           child: SafeArea(
             top: false,
+            // At most ~62% of the screen; scrolls on small phones (poster size row +
+            // frame row) so the mockup always keeps room above.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.62),
+              child: SingleChildScrollView(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.x4),
               child: Column(
@@ -385,8 +391,8 @@ class _WallArtScreenState extends ConsumerState<WallArtScreen> {
                   // Poster (Gelato) size picker — posters have a size dimension
                   // the Prodigi types don't; each size drives aspect + price.
                   if (_isPoster) ...[
-                    const SizedBox(height: AppSpacing.x3),
-                    Text('Size', style: AppTypography.caption),
+                    const SizedBox(height: AppSpacing.x4),
+                    const SectionLabel('Size'),
                     const SizedBox(height: AppSpacing.x2),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
@@ -410,10 +416,16 @@ class _WallArtScreenState extends ConsumerState<WallArtScreen> {
                   ],
                   // Product option (frame colour / canvas wrap / metal finish).
                   if (printOption(_type) case final opt?) ...[
-                    const SizedBox(height: AppSpacing.x3),
-                    Text(
-                      '${opt.label}: ${_option?.label ?? ''}',
-                      style: AppTypography.caption,
+                    const SizedBox(height: AppSpacing.x4),
+                    Row(
+                      children: [
+                        SectionLabel(opt.label),
+                        const SizedBox(width: 6),
+                        Text(
+                          _option?.label ?? '',
+                          style: AppTypography.caption.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w500),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: AppSpacing.x2),
                     SingleChildScrollView(
@@ -435,31 +447,35 @@ class _WallArtScreenState extends ConsumerState<WallArtScreen> {
                       ),
                     ),
                   ],
-                  const SizedBox(height: AppSpacing.x3),
-                  Text(
-                    '${_type.label} · $_sizeLabel\n${_type.blurb}',
-                    style: AppTypography.caption,
-                  ),
-                  const SizedBox(height: AppSpacing.x1),
+                  const SizedBox(height: AppSpacing.x4),
+                  // What you are ordering, then the two "check it" tools.
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
-                        child: TextButton.icon(
-                          onPressed: _viewActualSize,
-                          icon: const Icon(Icons.zoom_in, size: 18),
-                          label: const Text('Actual size'),
-                        ),
-                      ),
-                      Expanded(
-                        child: TextButton.icon(
-                          onPressed: _adjustCrop,
-                          icon: const Icon(Icons.crop, size: 18),
-                          label: const Text('Framing'),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${_type.label} · $_sizeLabel',
+                              style: AppTypography.label.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(_type.blurb, style: AppTypography.caption),
+                          ],
                         ),
                       ),
                     ],
                   ),
                   const SizedBox(height: AppSpacing.x3),
+                  Row(
+                    children: [
+                      _ToolPill(icon: Icons.zoom_in_rounded, label: 'Actual size', onTap: _viewActualSize),
+                      const SizedBox(width: AppSpacing.x2),
+                      _ToolPill(icon: Icons.crop_rounded, label: 'Framing', onTap: _adjustCrop),
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.x4),
                   PrimaryButton(
                     label: currentPrice == null
                         ? 'Order'
@@ -483,6 +499,8 @@ class _WallArtScreenState extends ConsumerState<WallArtScreen> {
                     },
                   ),
                 ],
+              ),
+            ),
               ),
             ),
           ),
@@ -536,14 +554,14 @@ class _OptionChip extends StatelessWidget {
           vertical: AppSpacing.x2,
         ),
         decoration: BoxDecoration(
-          color: AppColors.surfaceRaised,
-          borderRadius: BorderRadius.circular(AppRadius.chip),
+          color: selected ? AppColors.surfaceRaised : AppColors.background,
+          borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(
             color: selected ? AppColors.accent : AppColors.border,
             width: selected ? 1.5 : 1,
           ),
         ),
-        child: Text(choice.label, style: AppTypography.caption),
+        child: Text(choice.label, style: AppTypography.caption.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w500)),
       ),
     );
   }
@@ -570,11 +588,11 @@ class _TypeCard extends StatelessWidget {
     return PressableScale(
       onPressed: onTap,
       child: Container(
-        width: 120,
+        width: 124,
         padding: const EdgeInsets.all(AppSpacing.x3),
         decoration: BoxDecoration(
-          color: AppColors.surfaceRaised,
-          borderRadius: BorderRadius.circular(AppRadius.card),
+          color: selected ? AppColors.surfaceRaised : AppColors.background,
+          borderRadius: BorderRadius.circular(AppRadius.field),
           border: Border.all(
             color: selected ? AppColors.accent : AppColors.border,
             width: selected ? 1.5 : 1,
@@ -586,7 +604,7 @@ class _TypeCard extends StatelessWidget {
           children: [
             Text(
               type.label,
-              style: AppTypography.label,
+              style: AppTypography.label.copyWith(fontWeight: FontWeight.w600),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
@@ -596,7 +614,7 @@ class _TypeCard extends StatelessWidget {
                   : '$pricePrefix€${priceEur!.toStringAsFixed(0)}',
               style: AppTypography.number(
                 AppTypography.caption,
-              ).copyWith(color: AppColors.accent),
+              ).copyWith(color: selected ? AppColors.textPrimary : AppColors.textSecondary, fontWeight: FontWeight.w600),
             ),
           ],
         ),
@@ -628,8 +646,8 @@ class _SizeChip extends StatelessWidget {
           vertical: AppSpacing.x2,
         ),
         decoration: BoxDecoration(
-          color: AppColors.surfaceRaised,
-          borderRadius: BorderRadius.circular(AppRadius.chip),
+          color: selected ? AppColors.surfaceRaised : AppColors.background,
+          borderRadius: BorderRadius.circular(AppRadius.control),
           border: Border.all(
             color: selected ? AppColors.accent : AppColors.border,
             width: selected ? 1.5 : 1,
@@ -639,15 +657,46 @@ class _SizeChip extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(label, style: AppTypography.caption),
+            Text(label, style: AppTypography.caption.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w500)),
             if (priceEur != null)
               Text(
                 '€${priceEur!.toStringAsFixed(0)}',
                 style: AppTypography.number(
                   AppTypography.caption,
-                ).copyWith(color: AppColors.accent),
+                ).copyWith(color: AppColors.textSecondary),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Small tonal tool button ("Actual size", "Framing").
+class _ToolPill extends StatelessWidget {
+  const _ToolPill({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surfaceRaised,
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 17, color: AppColors.textPrimary),
+              const SizedBox(width: 6),
+              Text(label, style: AppTypography.caption.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+            ],
+          ),
         ),
       ),
     );

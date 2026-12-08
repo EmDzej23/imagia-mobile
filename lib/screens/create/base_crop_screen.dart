@@ -451,7 +451,7 @@ class _BaseCropScreenState extends State<BaseCropScreen> {
                 label: Text(_portrait ? 'Portrait' : 'Landscape'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: AppColors.textSecondary,
-                  side: const BorderSide(color: AppColors.border),
+                  side: BorderSide(color: AppColors.border),
                 ),
               ),
               const SizedBox(width: AppSpacing.x3),

@@ -16,6 +16,7 @@ import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/app_card.dart';
+import '../../widgets/step_header.dart' show EmptyMessage;
 import '../../widgets/shimmer.dart';
 
 class DownloadsScreen extends ConsumerStatefulWidget {
@@ -110,12 +111,19 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
             ),
           ),
           data: (list) => list.isEmpty
-              ? Center(
-                  child: Text(
-                    'No mosaics yet',
-                    style: AppTypography.body.copyWith(
-                      color: AppColors.textSecondary,
-                    ),
+              ? LayoutBuilder(
+                  // A ListView so pull-to-refresh still works when empty.
+                  builder: (context, c) => ListView(
+                    children: [
+                      SizedBox(
+                        height: c.maxHeight * 0.8,
+                        child: const EmptyMessage(
+                          icon: Icons.download_rounded,
+                          title: 'No downloads yet',
+                          subtitle: 'Your high-resolution downloads appear here, ready to save again or share.',
+                        ),
+                      ),
+                    ],
                   ),
                 )
               : ListView.separated(
@@ -132,112 +140,107 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
                   itemBuilder: (context, i) {
                     final d = list[i];
                     final busy = _busyId == d.id;
+                    final vector = _isVector(d.fileName);
+                    Future<void> share() => _run(
+                      d,
+                      (f) => SharePlus.instance.share(
+                        ShareParams(files: [XFile(f.path)]),
+                      ),
+                    );
                     return AppCard(
                       padding: const EdgeInsets.all(AppSpacing.x3),
-                      child: Row(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(AppRadius.chip),
-                            child: SizedBox(
-                              width: 48,
-                              height: 48,
-                              child: ShimmerNetworkImage(
-                                url:
-                                    '${AppConfig.apiBaseUrl}/api/mosaic-image/${d.downloadToken}?maxSize=200',
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: AppSpacing.x3),
-                          Expanded(
-                            child: Text(
-                              d.fileName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: AppTypography.label,
-                            ),
-                          ),
-                          if (busy)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      value: _progress,
-                                      strokeWidth: 2,
-                                      color: AppColors.accent,
-                                    ),
+                          Row(
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: SizedBox(
+                                  width: 52,
+                                  height: 52,
+                                  child: ShimmerNetworkImage(
+                                    url:
+                                        '${AppConfig.apiBaseUrl}/api/mosaic-image/${d.downloadToken}?maxSize=200',
                                   ),
-                                  if (_progress != null) ...[
-                                    const SizedBox(width: 8),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.x3),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
                                     Text(
-                                      '${(_progress! * 100).round()}%',
-                                      style: AppTypography.caption,
+                                      d.fileName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.label.copyWith(fontWeight: FontWeight.w600),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    Text(
+                                      _meta(d),
+                                      style: AppTypography.caption.copyWith(fontSize: 12.5),
                                     ),
                                   ],
-                                ],
+                                ),
                               ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.x3),
+                          if (busy)
+                            Row(
+                              children: [
+                                SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    value: _progress,
+                                    strokeWidth: 2,
+                                    color: AppColors.accent,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  _progress == null ? 'Preparing…' : 'Downloading ${(_progress! * 100).round()}%',
+                                  style: AppTypography.caption,
+                                ),
+                              ],
                             )
                           // PDF / SVG: no image preview and Photos can't hold
                           // them — Share offers Save to Files, print, mail…
-                          else if (_isVector(d.fileName))
-                            IconButton(
-                              tooltip: 'Save to Files or share',
-                              icon: const Icon(
-                                Icons.ios_share,
-                                color: AppColors.textSecondary,
-                              ),
-                              onPressed: () => _run(
-                                d,
-                                (f) => SharePlus.instance.share(
-                                  ShareParams(files: [XFile(f.path)]),
-                                ),
-                              ),
+                          else if (vector)
+                            Row(
+                              children: [
+                                _RowAction(icon: Icons.ios_share, label: 'Save to Files or share', onTap: share),
+                              ],
                             )
-                          else ...[
-                            IconButton(
-                              tooltip: 'Preview',
-                              icon: const Icon(
-                                Icons.zoom_in,
-                                color: AppColors.textSecondary,
-                              ),
-                              onPressed: () =>
-                                  context.push('/preview', extra: d),
-                            ),
-                            IconButton(
-                              tooltip: 'Save to Photos',
-                              icon: const Icon(
-                                Icons.download,
-                                color: AppColors.textSecondary,
-                              ),
-                              onPressed: () => _run(d, (f) async {
-                                await Gal.putImage(f.path);
-                                if (mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Saved to Photos'),
-                                    ),
-                                  );
-                                }
-                              }),
-                            ),
-                            IconButton(
-                              tooltip: 'Share',
-                              icon: const Icon(
-                                Icons.ios_share,
-                                color: AppColors.textSecondary,
-                              ),
-                              onPressed: () => _run(
-                                d,
-                                (f) => SharePlus.instance.share(
-                                  ShareParams(files: [XFile(f.path)]),
+                          else
+                            Row(
+                              children: [
+                                _RowAction(
+                                  icon: Icons.zoom_in_rounded,
+                                  label: 'Preview',
+                                  onTap: () => context.push('/preview', extra: d),
                                 ),
-                              ),
+                                const SizedBox(width: 6),
+                                _RowAction(
+                                  icon: Icons.download_rounded,
+                                  label: 'Save',
+                                  onTap: () => _run(d, (f) async {
+                                    await Gal.putImage(f.path);
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Saved to Photos'),
+                                        ),
+                                      );
+                                    }
+                                  }),
+                                ),
+                                const SizedBox(width: 6),
+                                _RowAction(icon: Icons.ios_share, label: 'Share', onTap: share),
+                              ],
                             ),
-                          ],
                         ],
                       ),
                     );
@@ -252,4 +255,47 @@ class _DownloadsScreenState extends ConsumerState<DownloadsScreen> {
 bool _isVector(String fileName) {
   final n = fileName.toLowerCase();
   return n.endsWith('.pdf') || n.endsWith('.svg');
+}
+
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// "Expires 30 Dec · 18.2 MB" (each part only when known).
+String _meta(DownloadRecord d) {
+  final exp = DateTime.tryParse(d.expiresAt)?.toLocal();
+  final size = d.fileSizeBytes;
+  return [
+    if (exp != null) 'Expires ${exp.day} ${_months[exp.month - 1]}',
+    if (size != null && size > 0) '${(size / 1e6).toStringAsFixed(1)} MB',
+  ].join(' · ');
+}
+
+/// Small tonal action under a download ("Preview", "Save", "Share").
+class _RowAction extends StatelessWidget {
+  const _RowAction({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppColors.surfaceRaised,
+      borderRadius: BorderRadius.circular(AppRadius.control),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 17, color: AppColors.textPrimary),
+              const SizedBox(width: 6),
+              Text(label, style: AppTypography.caption.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

@@ -20,13 +20,12 @@ class AppProgressBar extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, c) => Stack(
             children: [
-              const Positioned.fill(
-                  child: ColoredBox(color: AppColors.border)),
+              Positioned.fill(child: ColoredBox(color: AppColors.border)),
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 curve: Curves.easeOut,
                 width: c.maxWidth * value,
-                decoration: const BoxDecoration(gradient: AppGradients.brand),
+                decoration: BoxDecoration(gradient: AppGradients.brand),
               ),
             ],
           ),
@@ -44,7 +43,7 @@ class AppIndeterminateBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(AppRadius.chip),
-      child: const LinearProgressIndicator(
+      child: LinearProgressIndicator(
         minHeight: 6,
         backgroundColor: AppColors.border,
         valueColor: AlwaysStoppedAnimation(AppColors.accent),

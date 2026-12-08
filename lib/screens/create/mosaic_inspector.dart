@@ -55,6 +55,9 @@ class _MosaicInspectorState extends State<MosaicInspector> {
   _Mode _mode = _Mode.whole;
   late Offset _centre = Offset(widget.planSize.width / 2, widget.planSize.height * 0.42);
   Size _view = Size.zero; // logical
+  /// Device px per logical px (set every build) — "100%" is one file pixel per DEVICE
+  /// pixel, so nothing is enlarged.
+  double _dpr = 1;
   ui.Image? _buf;
   Rect? _bufWin; // base px
   _Mode? _bufMode;
@@ -86,8 +89,23 @@ class _MosaicInspectorState extends State<MosaicInspector> {
 
   double get _planLong => math.max(widget.planSize.width, widget.planSize.height);
 
-  /// Base px per logical px in the zoomed modes.
-  double get _bpl => _mode == _Mode.pixels ? _planLong / _fileLong : _planLong / widget.printCm * widget.cmPerLogicalPx;
+  /// Base px per logical px in the zoomed modes. "100%" = one pixel of the paid file
+  /// per real screen pixel: a logical pixel is [_dpr]² screen pixels (3×3 on most
+  /// phones), and one file pixel per LOGICAL pixel stretched every file pixel 3× — even
+  /// a sharp Ultra file looked soft.
+  double get _bpl => _mode == _Mode.pixels
+      // "100%": one file pixel per logical px, as photo viewers mean it — a bigger file
+      // zooms deeper (Ultra far past HD). The enlargement is capped at 2×: on a 3× phone
+      // a logical px holds 1.5 file px (_dpr / 2), so a file pixel is 2 device px, never
+      // 3. And never shallower than the print view: at least [_pixelsPastPrint]× deeper
+      // (a smaller bpl is a deeper zoom; matters for Social / HD on dense screens).
+      ? math.min(_planLong / _fileLong * (_dpr / math.min(_dpr, 2.0)), _printBpl / _pixelsPastPrint)
+      : _printBpl;
+
+  double get _printBpl => _planLong / widget.printCm * widget.cmPerLogicalPx;
+
+  /// "100%" is never shallower than the print view: at least this much deeper (same as the web).
+  static const double _pixelsPastPrint = 1.1;
 
   Rect get _viewWin => Rect.fromCenter(center: _centre, width: _view.width * _bpl, height: _view.height * _bpl);
 
@@ -190,16 +208,28 @@ class _MosaicInspectorState extends State<MosaicInspector> {
 
   @override
   Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    if (dpr != _dpr) {
+      _dpr = dpr;
+      if (_mode == _Mode.pixels) {
+        _clampCentre();
+        scheduleMicrotask(_bakeBuffer);
+      }
+    }
     final f = widget.fileSize;
     final dims = f == null ? 'full-resolution' : '${_fmt(f.width)} × ${_fmt(f.height)} px';
     final dpi = (_fileLong / (widget.printCm / 2.54)).round();
+    // Below ~150 dpi a print this big looks soft — the view shows it honestly, and says
+    // which sizes print sharp (Social is 3,000 px: ~95 dpi at 80 cm).
+    final lowForPrint = dpi < 150;
     final info = switch (_mode) {
       _Mode.whole => widget.words
           ? 'Your file: $dims. Every word stays sharp — zoom in anywhere.'
           : 'Your file: $dims. Every tile is one of your photos.',
-      _Mode.print =>
-        'Real size on a ${widget.printCm.round()} cm print (roughly; it depends on your screen) — $dpi dpi, so it stays sharp even up close.',
-      _Mode.pixels => '100%: one pixel of your $dims file on each screen pixel — the deepest zoom the file has.',
+      _Mode.print => lowForPrint
+          ? 'Real size on a ${widget.printCm.round()} cm print (roughly; it depends on your screen) — only $dpi dpi at this size.'
+          : 'Real size on a ${widget.printCm.round()} cm print (roughly; it depends on your screen) — $dpi dpi, so it stays sharp even up close.',
+      _Mode.pixels => '100%: one pixel of your $dims file per screen point — the bigger the file, the deeper you can zoom.',
     };
     final height = math.min(440.0, math.max(240.0, MediaQuery.sizeOf(context).height * 0.42));
 
@@ -233,6 +263,13 @@ class _MosaicInspectorState extends State<MosaicInspector> {
         ),
         const SizedBox(height: 6),
         Text(info, style: AppTypography.caption.copyWith(color: AppColors.textMuted)),
+        if (_mode == _Mode.print && lowForPrint) ...[
+          const SizedBox(height: 4),
+          Text(
+            'This size is made for phones and social media. For a sharp ${widget.printCm.round()} cm print, choose HD or Ultra HD.',
+            style: AppTypography.caption.copyWith(color: AppColors.accent, fontWeight: FontWeight.w600),
+          ),
+        ],
       ],
     );
   }
@@ -241,13 +278,8 @@ class _MosaicInspectorState extends State<MosaicInspector> {
     final img = widget.whole;
     final ar = img == null ? widget.planSize.width / widget.planSize.height : img.width / img.height;
     return Container(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFEFE6DA), Color(0xFFD9CDBD)],
-        ),
-      ),
+      // Pro tool: the whole picture on the dark canvas, not the old beige wall.
+      decoration: BoxDecoration(color: AppColors.canvas),
       child: Stack(
         children: [
           Padding(
@@ -308,7 +340,7 @@ class _MosaicInspectorState extends State<MosaicInspector> {
         ),
       },
       child: Container(
-        color: const Color(0xFF0B0F19),
+        color: AppColors.canvas,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -321,7 +353,7 @@ class _MosaicInspectorState extends State<MosaicInspector> {
                 child: RawImage(image: buf, fit: BoxFit.fill, filterQuality: FilterQuality.medium),
               )
             else
-              const Center(
+              Center(
                 child: SizedBox(
                   width: 22,
                   height: 22,
@@ -382,9 +414,12 @@ class _Segments extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.all(3),
     decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.04),
+      // A faint tint of the text colour: white on dark, black on light.
+      color: (AppColors.isLight ? Colors.black : Colors.white).withValues(alpha: 0.04),
       borderRadius: BorderRadius.circular(10),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      border: Border.all(
+        color: (AppColors.isLight ? Colors.black : Colors.white).withValues(alpha: 0.08),
+      ),
     ),
     child: Row(
       children: [
@@ -396,7 +431,7 @@ class _Segments extends StatelessWidget {
                 duration: const Duration(milliseconds: 150),
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
-                  color: i == selected ? AppColors.accent : Colors.transparent,
+                  color: i == selected ? AppColors.primary : Colors.transparent,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -404,7 +439,7 @@ class _Segments extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: AppTypography.caption.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: i == selected ? const Color(0xFF0B0F19) : AppColors.textSecondary,
+                    color: i == selected ? AppColors.textPrimary : AppColors.textSecondary,
                   ),
                 ),
               ),

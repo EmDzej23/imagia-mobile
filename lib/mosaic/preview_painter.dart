@@ -197,9 +197,22 @@ List<RecolorCell> drawPlanWindow(
       continue;
     }
     _drawCell(canvas, img, plan, tileCrops, p, rect, paint);
-    cells.add(
-      RecolorCell(x: dx, y: dy, w: dw, h: dh, avg: avg, grid: p.regionGrid),
-    );
+    // Recolour each pixel ONCE (same as the web, lib/mosaic/render.ts). The draw rect
+    // is snapped outward, so neighbours overlap by a pixel; recolouring those rects
+    // toned the shared line twice — a light grid between tiles at strong tile colour.
+    // The cell ends where the next one's (floored) start is: the pixels its photo still
+    // owns after drawing. The mosaic's outer edge keeps the full cell.
+    final rx1 = p.x + p.width >= plan.baseWidth - 1e-6
+        ? dx + dw
+        : (x + w).floorToDouble();
+    final ry1 = p.y + p.height >= plan.baseHeight - 1e-6
+        ? dy + dh
+        : (y + h).floorToDouble();
+    if (rx1 > dx && ry1 > dy) {
+      cells.add(
+        RecolorCell(x: dx, y: dy, w: rx1 - dx, h: ry1 - dy, avg: avg, grid: p.regionGrid),
+      );
+    }
   }
   return cells;
 }

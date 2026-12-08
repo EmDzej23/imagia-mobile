@@ -35,10 +35,19 @@ class LabeledSlider extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(label, style: AppTypography.label),
-            Text(valueLabel ?? value.round().toString(),
-                style: AppTypography.number(AppTypography.label)
-                    .copyWith(color: AppColors.accent)),
+            Text(
+              label,
+              style: AppTypography.label.copyWith(
+                color: AppColors.textSecondary,
+              ),
+            ),
+            Text(
+              valueLabel ?? value.round().toString(),
+              style: AppTypography.number(AppTypography.label).copyWith(
+                color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
           ],
         ),
         SliderTheme(

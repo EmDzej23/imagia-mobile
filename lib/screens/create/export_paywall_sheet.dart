@@ -25,6 +25,8 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/primary_button.dart';
 import '../../wordart/wordart_renderer.dart';
+import 'ancient_preview.dart' show AncientPreview, ancientParamsFromState;
+import 'collage_preview.dart' show CollagePreview;
 import 'mosaic_inspector.dart';
 import 'wordart_preview.dart' show wordartParamsFromState;
 
@@ -108,7 +110,10 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
     final s = ref.read(studioControllerProvider);
     _mode = s.settings.mosaicMode;
     _wordArt = _mode == 'wordart';
-    _photo = !_wordArt && s.plan != null && _mode != 'collage';
+    // Only the real photo-mosaic modes. A plan left over from photo mode survives a
+    // switch to Shapes / Collage, and showed that old mosaic as their preview.
+    _photo = s.plan != null &&
+        !const {'wordart', 'ancient', 'ancient-curved', 'collage'}.contains(_mode);
     _family = tierFamily(_mode);
     final user = ref.read(authControllerProvider).user;
     if ((user?.hdBalance ?? 0) > 0) {
@@ -128,13 +133,36 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
     trackFunnel(ref, 'purchase_modal_shown', mode: _mode);
     if (_photo) {
       final ctl = ref.read(studioControllerProvider.notifier);
+      String? blobUrlOf(String id) {
+        for (final t in ref.read(studioControllerProvider).tiles) {
+          if (t.id == id) return t.blobUrl;
+        }
+        return null;
+      }
+
       _hr = HiResTiles(
         fetch: (id) async {
-          for (final t in ref.read(studioControllerProvider).tiles) {
-            if (t.id == id) return ctl.tilePhotoBytes(t.blobUrl);
-          }
-          return null;
+          final url = blobUrlOf(id);
+          return url == null ? null : ctl.tilePhotoBytes(url);
         },
+        // The zoom views ask for 256–1024 px copies: fetch the server's pre-sized one
+        // (tens of KB) instead of the original (often MBs), so "80 cm" turns sharp in
+        // a second or two. Older photos without one fall back to the original.
+        fetchSized: (id, longSide) async {
+          final url = blobUrlOf(id);
+          if (url == null) return null;
+          final sizedUrl = presizedTileUrl(url, longSide);
+          if (sizedUrl != null) {
+            try {
+              final b = await ctl.tilePhotoBytes(sizedUrl);
+              if (b != null && b.isNotEmpty) return b;
+            } catch (_) {
+              /* no pre-sized copy — use the original */
+            }
+          }
+          return ctl.tilePhotoBytes(url);
+        },
+        maxConcurrent: 6,
       );
     }
     unawaited(_loadPictures());
@@ -425,16 +453,6 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
 
   @override
   Widget build(BuildContext context) {
-    final title = _wordArt
-        ? 'Your word art'
-        : _photo
-        ? 'Your mosaic, in full detail'
-        : 'Download your picture';
-    final subtitle = _wordArt
-        ? 'For a poster, a canvas, a gift or your phone.'
-        : _photo
-        ? 'Every tile is one of your photos.'
-        : 'Choose the size you need — you see the exact file size before you pay.';
     final size = _exportSize;
     final dims = size == null
         ? null
@@ -454,19 +472,84 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
       ('Saved to Photos and to your downloads', true),
     ];
     final rich = _wordArt || _photo;
+    final held = _held(_tier) > 0;
+    final price = _products[_tier]?.price ?? _tier.fallbackPrice;
+    // Same titles as the web popup.
+    final title = _wordArt
+        ? 'Your word art, ready to print'
+        : _photo
+        ? 'Your mosaic, in full detail'
+        : _mode == 'collage'
+        ? 'Your collage, ready to print'
+        : _family == TierFamily.ancient
+        ? 'Your mosaic, ready to print'
+        : 'Download your picture';
 
-    // The content scrolls (and the inspector takes drags), so swipe-down can't close the
-    // sheet — a close button that stays put does.
-    return Stack(
+    // Pro tool sheet (web parity, 2026-12-08): a one-line title bar with the close
+    // button (the content scrolls and the inspector takes drags, so swipe-down can't
+    // close it), the preview and sizes in the middle, and the pay button pinned to the
+    // bottom so it never needs a scroll to reach.
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _content(title: title, subtitle: subtitle, perks: perks, rich: rich),
-        Positioned(
-          top: 4,
-          right: 4,
-          child: IconButton(
-            tooltip: 'Close',
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close_rounded, color: AppColors.textMuted),
+        Container(
+          padding: const EdgeInsets.fromLTRB(AppSpacing.x4, 4, 4, 4),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppColors.border)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.label.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Close',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: Icon(Icons.close_rounded, color: AppColors.textSecondary),
+              ),
+            ],
+          ),
+        ),
+        Flexible(child: _content(perks: perks, rich: rich)),
+        Container(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.x4,
+            AppSpacing.x2,
+            AppSpacing.x4,
+            AppSpacing.x3,
+          ),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            border: Border(top: BorderSide(color: AppColors.border)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PrimaryButton(
+                  label: held
+                      ? 'Download — use your ${_tier.label} download'
+                      : 'Pay $price & download',
+                  loading: _buying,
+                  icon: Icons.download,
+                  onPressed: _buying ? null : _buy,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Digital download.',
+                  style: AppTypography.caption.copyWith(color: AppColors.textMuted),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -481,15 +564,27 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
       if (t == DownloadTier.ultra && _wordArt) {
         return '+ PDF & vector SVG: any print size';
       }
+      // HD: a plain "up to 80 cm" (true for every mode's HD file, 8,000–10,000 px).
+      // Ultra: its own file at 200 dpi, rounded down to 10 cm — 270 cm for a 22,000 px
+      // photo mosaic, less for the smaller collage / stone files. One number each, so
+      // HD never reads as nearly as big as Ultra.
+      if (t == DownloadTier.hd) return 'Prints up to 80 cm';
       if (sz == null) return '';
-      final cm = printCmRange(math.max(sz.width, sz.height));
-      return t == DownloadTier.ultra
-          ? 'Big prints, up to $cm cm'
-          : 'Prints up to $cm cm';
+      return 'Big prints, up to ${printCmAt200(math.max(sz.width, sz.height))} cm';
     }
 
+    final sel = _sizes?[_tier];
+    final detail = [
+      if (_tier == DownloadTier.hd) 'Most popular',
+      if (sel != null) '${_px(sel.width)} × ${_px(sel.height)} px',
+      if (use(_tier, sel).isNotEmpty) use(_tier, sel),
+      if (_held(_tier) > 0) 'You have ${_held(_tier)}',
+    ].join(' · ');
+
     // Equal-height cards: stretch needs a bounded height, and this sits in a scroll view.
-    return IntrinsicHeight(
+    // Each card is just name + price; the chosen size's details sit in one line below
+    // (the web's phone layout — three tall cards pushed the pay button off screen).
+    final cards = IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -499,12 +594,6 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
               child: _TierCard(
                 label: t.label,
                 price: _products[t]?.price ?? t.fallbackPrice,
-                size: _sizes?[t] == null
-                    ? '…'
-                    : '${_px(_sizes![t]!.width)} × ${_px(_sizes![t]!.height)} px',
-                use: use(t, _sizes?[t]),
-                held: _held(t),
-                badge: t == DownloadTier.hd ? 'Most popular' : null,
                 selected: t == _tier,
                 onTap: _buying ? null : () => setState(() => _tier = t),
               ),
@@ -513,86 +602,43 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
         ],
       ),
     );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        cards,
+        const SizedBox(height: AppSpacing.x2),
+        Text(
+          detail,
+          textAlign: TextAlign.center,
+          style: AppTypography.caption.copyWith(color: AppColors.textSecondary),
+        ),
+      ],
+    );
   }
 
   Widget _content({
-    required String title,
-    required String subtitle,
     required List<(String, bool)> perks,
     required bool rich,
   }) {
-    final held = _held(_tier) > 0;
-    final price = _products[_tier]?.price ?? _tier.fallbackPrice;
-    final fileLong = _exportSize == null
-        ? null
-        : math.max(_exportSize!.width, _exportSize!.height);
-    // The real-size view: a print this file is sharp at (~200 dpi), at most 80 cm.
-    final printCm = fileLong == null
-        ? 80.0
-        : math.min(80.0, (fileLong / 200 * 2.54).roundToDouble());
+    // The real-size view: a fixed print size per download size (same as the web).
+    final printCm = switch (_tier) {
+      DownloadTier.social => 35.0,
+      DownloadTier.hd => 70.0,
+      DownloadTier.ultra => 100.0,
+    };
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.x4,
         AppSpacing.x3,
         AppSpacing.x4,
-        AppSpacing.x6,
+        AppSpacing.x3,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.border,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.x4),
-          // What is being sold: a digital file (the wall / print size only illustrate it).
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: AppColors.accent.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: AppColors.accent.withValues(alpha: 0.35),
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.cloud_download_outlined,
-                    size: 14,
-                    color: AppColors.accent,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    'Digital file',
-                    style: AppTypography.caption.copyWith(
-                      color: AppColors.accent,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: AppSpacing.x2),
-          Text(title, style: AppTypography.title, textAlign: TextAlign.center),
-          const SizedBox(height: AppSpacing.x1),
-          Text(
-            subtitle,
-            style: AppTypography.caption,
-            textAlign: TextAlign.center,
-          ),
+          // The title bar names it; the preview comes first.
           if (_photo && _hr != null) ...[
-            const SizedBox(height: AppSpacing.x3),
             MosaicInspector(
               // A new file size → a fresh inspector (its views are laid out for one size).
               key: ValueKey(_tier),
@@ -610,7 +656,6 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
           ] else if (_wordArt && _waLayout != null) ...[
             // Same "look before you buy" view as the web popup: whole picture, real-size
             // print patch, 100% pixels of the chosen file.
-            const SizedBox(height: AppSpacing.x3),
             MosaicInspector(
               key: ValueKey(_tier),
               planSize: _waLayout!,
@@ -622,8 +667,22 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
               printCm: printCm,
               words: true,
             ),
+          ] else if ((_mode == 'ancient' || _mode == 'ancient-curved') &&
+              ref.read(studioControllerProvider).base != null) ...[
+            // Stone: the studio's own live preview of the picture being bought.
+            _LivePreviewBox(
+              child: AncientPreview(
+                base: ref.read(studioControllerProvider).base!,
+                params: ancientParamsFromState(
+                  ref.read(studioControllerProvider),
+                  curved: _mode == 'ancient-curved',
+                ),
+              ),
+            ),
+          ] else if (_mode == 'collage') ...[
+            // Collage: the studio's own pile, as laid out now.
+            const _LivePreviewBox(child: CollagePreview()),
           ] else if (rich) ...[
-            const SizedBox(height: AppSpacing.x4),
             SizedBox(
               height: 190,
               child: Row(
@@ -659,22 +718,7 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
               textAlign: TextAlign.center,
             ),
           ],
-          const SizedBox(height: AppSpacing.x3),
-          PrimaryButton(
-            label: held
-                ? 'Download — use your ${_tier.label} download'
-                : 'Pay $price & download',
-            loading: _buying,
-            icon: Icons.download,
-            onPressed: _buying ? null : _buy,
-          ),
-          const SizedBox(height: AppSpacing.x2),
-          Text(
-            'Digital download.',
-            style: AppTypography.caption.copyWith(color: AppColors.textMuted),
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: AppSpacing.x2),
+          const SizedBox(height: AppSpacing.x4),
           for (final (text, included) in perks)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
@@ -719,41 +763,33 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
   }
 }
 
-/// One size in the paywall: name, price, this picture's exact pixel size, what it's for.
+/// One size in the paywall: name and price (its details are the line under the row).
 class _TierCard extends StatelessWidget {
   const _TierCard({
     required this.label,
     required this.price,
-    required this.size,
-    required this.use,
-    required this.held,
     required this.selected,
     required this.onTap,
-    this.badge,
   });
-  final String label, price, size, use;
-  final int held;
-  final String? badge;
+  final String label, price;
   final bool selected;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    final card = Material(
-      color: selected
-          ? AppColors.accent.withValues(alpha: 0.12)
-          : AppColors.surfaceRaised,
-      borderRadius: BorderRadius.circular(14),
+    return Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(AppRadius.control + 2),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(AppRadius.control + 2),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(8, 14, 8, 10),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(AppRadius.control + 2),
             border: Border.all(
               color: selected ? AppColors.accent : AppColors.border,
-              width: selected ? 2 : 1,
+              width: selected ? 1.5 : 1,
             ),
           ),
           child: Column(
@@ -761,87 +797,32 @@ class _TierCard extends StatelessWidget {
             children: [
               Text(
                 label,
-                style: AppTypography.label,
+                style: AppTypography.caption.copyWith(
+                  fontSize: 13,
+                  color: selected ? AppColors.textPrimary : AppColors.textSecondary,
+                  fontWeight: FontWeight.w500,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 2),
-              // One line, shrunk to fit: a local price ("1.190,00 RSD") or a big
-              // size ("14,672 × 22,000 px") is wider than a third of a phone.
+              // One line, shrunk to fit: a local price ("1.190,00 RSD") is wider than a
+              // third of a phone.
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   price,
-                  style: AppTypography.title.copyWith(fontSize: 18),
-                  maxLines: 1,
-                  softWrap: false,
-                ),
-              ),
-              const SizedBox(height: 4),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  size,
-                  style: AppTypography.caption.copyWith(
-                    color: AppColors.accent,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 11,
-                  ),
-                  maxLines: 1,
-                  softWrap: false,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                use,
-                style: AppTypography.caption.copyWith(fontSize: 11),
-                textAlign: TextAlign.center,
-              ),
-              if (held > 0) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'You have $held',
-                  style: AppTypography.caption.copyWith(
-                    color: const Color(0xFF6EE7B7),
-                    fontSize: 11,
+                  style: AppTypography.label.copyWith(
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
+                  maxLines: 1,
+                  softWrap: false,
                 ),
-              ],
+              ),
             ],
           ),
         ),
       ),
-    );
-    if (badge == null) return card;
-    return Stack(
-      clipBehavior: Clip.none,
-      // Fill the row's height like the other cards (a Stack loosens it otherwise).
-      fit: StackFit.expand,
-      children: [
-        card,
-        Positioned(
-          top: -9,
-          left: 0,
-          right: 0,
-          child: Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppColors.accent,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                badge!,
-                style: AppTypography.caption.copyWith(
-                  color: const Color(0xFF020617),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -884,11 +865,7 @@ class _WallFrame extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        gradient: const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFEFE6DA), Color(0xFFD9CDBD)],
-        ),
+        color: AppColors.canvas,
       ),
       padding: const EdgeInsets.all(14),
       child: Center(
@@ -954,4 +931,26 @@ class _Phone extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// The studio's live preview widget, shown read-only in the popup at the same height
+/// as the photo / word art preview (42% of the screen, like the web).
+class _LivePreviewBox extends StatelessWidget {
+  const _LivePreviewBox({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = (MediaQuery.sizeOf(context).height * 0.42).clamp(240.0, 440.0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(AppRadius.card),
+      child: SizedBox(
+        height: h,
+        child: ColoredBox(
+          color: AppColors.canvas,
+          child: IgnorePointer(child: child),
+        ),
+      ),
+    );
+  }
 }

@@ -307,6 +307,9 @@ void main() {
     expect(find.text('Send the link'), findsOneWidget);
     expect(find.text('QR code'), findsOneWidget);
     expect(find.text('2 photos from 2 people'), findsOneWidget);
+    // The list builds what is on screen; the taller 2026-12-08 controls push these
+    // below the fold, so scroll to them.
+    await t.scrollUntilVisible(find.text('Photos (2)'), 200, scrollable: find.byType(Scrollable).first);
     expect(find.text('Build the mosaic'), findsOneWidget);
     expect(find.text('Photos (2)'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
@@ -639,6 +642,7 @@ void main() {
       );
       expect(find.text('Use another photo'), findsOneWidget);
       expect(find.text('Crop (square)'), findsOneWidget);
+      await t.scrollUntilVisible(find.text('Build the mosaic'), 200, scrollable: find.byType(Scrollable).first);
       expect(find.text('Build the mosaic'), findsOneWidget);
       await t.pumpWidget(const SizedBox());
       await t.pump(const Duration(minutes: 3));

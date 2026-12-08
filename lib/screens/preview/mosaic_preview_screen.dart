@@ -125,7 +125,7 @@ class _MosaicPreviewScreenState extends ConsumerState<MosaicPreviewScreen> {
       final list = downloads.value;
       if (list == null) {
         return _scaffold(
-          const Center(
+          Center(
             child: CircularProgressIndicator(color: AppColors.accent),
           ),
         );
@@ -152,7 +152,7 @@ class _MosaicPreviewScreenState extends ConsumerState<MosaicPreviewScreen> {
         children: [
           // Loader sits behind the image so it's visible the instant the screen
           // opens — the image fades in over it once decoded.
-          const Center(
+          Center(
             child: CircularProgressIndicator(color: AppColors.accent),
           ),
           // Held back until the token resolves. Rendering first and re-rendering once
@@ -196,7 +196,7 @@ class _MosaicPreviewScreenState extends ConsumerState<MosaicPreviewScreen> {
         ],
       ),
       actions: _saving
-          ? const [
+          ? [
               Padding(
                 padding: EdgeInsets.only(right: AppSpacing.x4),
                 child: Center(

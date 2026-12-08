@@ -93,7 +93,7 @@ const kPhotoModeOptions = <SegmentOption<String>>[
   SegmentOption('square', 'Square'),
   SegmentOption('landscape', 'Landscape'),
   SegmentOption('portrait', 'Portrait'),
-  SegmentOption('rhombille', '🧊 3D'),
+  SegmentOption('rhombille', '3D'),
   SegmentOption('hexagon', '⬡ Hexagons'),
 ];
 
@@ -105,7 +105,7 @@ const bool _showAdvancedWordart = false;
 const bool _showEmptySpace = false;
 
 /// Amber for word-art warnings (too-long phrases, example words).
-const Color _warnColor = Color(0xFFF2D28B);
+Color get _warnColor => AppColors.warning;
 
 class StudioScreen extends ConsumerStatefulWidget {
   const StudioScreen({super.key});
@@ -500,7 +500,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
             children: [
               Row(
                 children: [
-                  Text('Your words', style: AppTypography.label),
+                  const SectionLabel('Your words'),
                   if (phraseCount > 0) ...[
                     const SizedBox(width: AppSpacing.x1),
                     Text('($phraseCount)', style: AppTypography.caption),
@@ -550,7 +550,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
               ],
               const SizedBox(height: AppSpacing.x3),
               PrimaryButton(
-                label: phrases.isEmpty ? '✏️ Add your words' : '✏️ Edit words',
+                label: phrases.isEmpty ? 'Add your words' : 'Edit words',
                 onPressed: _openWordsSheet,
               ),
               if (phrases.isEmpty) ...[
@@ -566,12 +566,12 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
                         onPressed: () =>
                             _controller.setTextInput(theme.words.join('\n')),
                         label: Text(
-                          '${theme.emoji} ${theme.label}',
+                          theme.label,
                           style: AppTypography.caption
                               .copyWith(color: AppColors.textPrimary),
                         ),
                         backgroundColor: AppColors.surface,
-                        side: const BorderSide(color: AppColors.border),
+                        side: BorderSide(color: AppColors.border),
                         visualDensity: VisualDensity.compact,
                       ),
                   ],
@@ -605,8 +605,6 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
           icon: const Icon(Icons.casino_outlined, size: 18),
           label: const Text('New word layout'),
           style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.textSecondary,
-            side: const BorderSide(color: AppColors.border),
             minimumSize: const Size.fromHeight(AppSpacing.touchTarget),
           ),
         ),
@@ -615,7 +613,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
           onTap: () => setState(() => _wordMoreOpen = !_wordMoreOpen),
           child: Row(
             children: [
-              Text('More settings', style: AppTypography.label),
+              const SectionLabel('More settings'),
               const Spacer(),
               Icon(
                 _wordMoreOpen ? Icons.expand_less : Icons.expand_more,
@@ -855,15 +853,17 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
           selected: group,
           onSelected: selectGroup,
           options: [
-            const SegmentOption('photo', '🖼 Photos'),
-            const SegmentOption('word', '🔤 Words'),
+            const SegmentOption('photo', 'Photos'),
+            const SegmentOption('word', 'Words'),
             if (collageOn || mode == 'collage')
-              const SegmentOption('collage', '✂️ Collage'),
-            const SegmentOption('shape', '🪨 Shapes'),
+              const SegmentOption('collage', 'Collage'),
+            const SegmentOption('shape', 'Shapes'),
           ],
         ),
         if (group == 'photo') ...[
-          const SizedBox(height: AppSpacing.x2),
+          const SizedBox(height: AppSpacing.x6),
+          const SectionLabel('Layout'),
+          const SizedBox(height: 10),
           SegmentedSelector<String>(
             selected: mode,
             onSelected: (m) => update(settings.copyWith(mosaicMode: m)),
@@ -881,9 +881,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
             options: const [
               SegmentOption('cut', 'Cut stone'),
               SegmentOption('cobble', 'Cobblestone'),
-              SegmentOption('heart', '💗 Heart'),
-              SegmentOption('ball', '🏀 Ball'),
-              SegmentOption('flower', '🌸 Flower'),
+              SegmentOption('heart', 'Heart'),
+              SegmentOption('ball', 'Ball'),
+              SegmentOption('flower', 'Flower'),
             ],
           ),
         ],
@@ -1118,7 +1118,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
             onChanged: (v) => update(settings.copyWith(ancientCurviness: v)),
           ),
         const SizedBox(height: AppSpacing.x2),
-        Text('Grout colour', style: AppTypography.label),
+        const SectionLabel('Grout colour'),
         const SizedBox(height: AppSpacing.x2),
         Row(
           children: [
@@ -1133,8 +1133,6 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
           icon: const Icon(Icons.casino_outlined, size: 18),
           label: const Text('New stone layout'),
           style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.textSecondary,
-            side: const BorderSide(color: AppColors.border),
             minimumSize: const Size.fromHeight(AppSpacing.touchTarget),
           ),
         ),
@@ -1659,6 +1657,19 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
                                     tileRecolor: settings.tileRecolor,
                                   ),
                                 )
+                              // Photo modes with no tile photos yet: the same "two
+                              // steps" card as the web — plain words for the two inputs,
+                              // shortcuts to the existing pickers.
+                              else if (studio.tiles.isEmpty &&
+                                  !studio.isRestoring &&
+                                  !studio.isUploadingTiles &&
+                                  !studio.isPlanning)
+                                _PhotoStepsCard(
+                                  hasBase: studio.base != null,
+                                  onBase: _changeBase,
+                                  onUpload: _addTiles,
+                                  onSamples: _loadSamples,
+                                )
                               else
                                 Center(
                                   child: _UploadProgress(
@@ -1719,7 +1730,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
                                   ),
                                 ),
                               if (studio.isPlanning)
-                                const Positioned(
+                                Positioned(
                                   top: AppSpacing.x3,
                                   right: AppSpacing.x3,
                                   child: SizedBox(
@@ -1785,12 +1796,9 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
                         isAncient: isTileless,
                         hideBase: isCollage,
                       ),
-                      const Divider(
-                        color: AppColors.border,
-                        height: AppSpacing.x6,
-                      ),
-                      Text('Mode', style: AppTypography.label),
-                      const SizedBox(height: AppSpacing.x2),
+                      const SizedBox(height: AppSpacing.x6),
+                      const SectionLabel('Mode'),
+                      const SizedBox(height: 10),
                       _buildModeGroups(settings, update),
                       if (isAncient)
                         _buildAncientPanel(
@@ -1804,7 +1812,7 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
                       if (isCollage)
                         _buildCollagePanel(studio, settings, update),
                       if (!isTileless && !isCollage) ...[
-                        const SizedBox(height: AppSpacing.x4),
+                        const SizedBox(height: AppSpacing.x6),
                         // Three choices, not a dial: Off (unlimited) ·
                         // Max 3 · Unique — web parity (settings-panel).
                         // Stored as sentinels so they keep their meaning
@@ -1846,11 +1854,8 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  'Limit photo repeats',
-                                  style: AppTypography.caption,
-                                ),
-                                const SizedBox(height: AppSpacing.x2),
+                                const SectionLabel('Limit photo repeats'),
+                                const SizedBox(height: 10),
                                 SegmentedSelector<int>(
                                   options: [
                                     const SegmentOption(0, 'Off'),
@@ -2179,7 +2184,7 @@ class _LiveLayoutPill extends StatelessWidget {
       ),
       child: Row(
         children: [
-          const Icon(Icons.bolt_outlined, size: 20, color: AppColors.accent),
+          Icon(Icons.bolt_outlined, size: 20, color: AppColors.accent),
           const SizedBox(width: AppSpacing.x2),
           Expanded(
             child: Column(
@@ -2298,64 +2303,109 @@ class _SourceAndTiles extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // One grouped card (like a settings list): main photo row, tile photos row with
+    // the strip, and "Manage photos" as the last row.
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: _content(context),
+    );
+  }
+
+  Widget _content(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (!hideBase)
-          Row(
-            children: [
-              if (studio.base != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+            child: Row(
+              children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(AppRadius.chip),
-                  child: RawImage(
-                    image: studio.base!.thumbnail,
-                    width: 36,
-                    height: 36,
-                    fit: BoxFit.cover,
-                  ),
+                  borderRadius: BorderRadius.circular(8),
+                  child: studio.base != null
+                      ? RawImage(
+                          image: studio.base!.thumbnail,
+                          width: 40,
+                          height: 40,
+                          fit: BoxFit.cover,
+                        )
+                      : Container(
+                          width: 40,
+                          height: 40,
+                          color: AppColors.surfaceRaised,
+                          child: Icon(Icons.image_outlined, size: 20, color: AppColors.textMuted),
+                        ),
                 ),
-              const SizedBox(width: AppSpacing.x2),
-              Text('Base photo', style: AppTypography.label),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: studio.isUploadingBase ? null : onChangeBase,
-                icon: const Icon(Icons.swap_horiz, size: 18),
-                label: const Text('Change'),
-              ),
-            ],
+                const SizedBox(width: AppSpacing.x3),
+                Expanded(
+                  child: Text('Main photo', style: AppTypography.label.copyWith(fontWeight: FontWeight.w600)),
+                ),
+                _PillButton(
+                  icon: Icons.swap_horiz_rounded,
+                  label: 'Change',
+                  onTap: studio.isUploadingBase ? null : onChangeBase,
+                ),
+              ],
+            ),
           ),
         if (!isAncient) ...[
-          const SizedBox(height: AppSpacing.x2),
-          Row(
-            children: [
-              Text(
-                'Tiles (${studio.tiles.length})',
-                style: AppTypography.label,
-              ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: studio.isUploadingTiles ? null : onLoadSamples,
-                icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                label: const Text('Samples'),
-              ),
-              TextButton.icon(
-                onPressed: studio.isUploadingTiles ? null : onAddTiles,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Add'),
-              ),
-            ],
+          if (!hideBase) Divider(color: AppColors.border, height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
+            child: Row(
+              children: [
+                Text('Tile photos', style: AppTypography.label.copyWith(fontWeight: FontWeight.w600)),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceRaised,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${studio.tiles.length}',
+                    style: AppTypography.number(AppTypography.caption).copyWith(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                _PillButton(
+                  icon: Icons.auto_awesome_outlined,
+                  label: 'Samples',
+                  onTap: studio.isUploadingTiles ? null : onLoadSamples,
+                ),
+                const SizedBox(width: 6),
+                _PillButton(
+                  icon: Icons.add_rounded,
+                  label: 'Add',
+                  onTap: studio.isUploadingTiles ? null : onAddTiles,
+                ),
+              ],
+            ),
           ),
           if (onCropTile != null && studio.tiles.isNotEmpty) ...[
-            Text(
-              'Tap a photo to crop or remove it',
-              style: AppTypography.caption,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+              child: Text(
+                'Tap a photo to crop or remove it',
+                style: AppTypography.caption.copyWith(color: AppColors.textMuted, fontSize: 12),
+              ),
             ),
-            const SizedBox(height: AppSpacing.x1),
           ],
           SizedBox(
             height: 56,
             child: studio.tiles.isEmpty
-                ? Align(
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Align(
                     alignment: Alignment.centerLeft,
                     child: _UploadProgress(
                       builder: (done, total) => Text(
@@ -2365,10 +2415,12 @@ class _SourceAndTiles extends StatelessWidget {
                         style: AppTypography.caption,
                       ),
                     ),
+                  ),
                   )
                 : ListView.separated(
                     controller: tilesScroll,
                     scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
                     itemCount: studio.tiles.length,
                     separatorBuilder: (_, _) =>
                         const SizedBox(width: AppSpacing.x2),
@@ -2497,23 +2549,71 @@ class _SourceAndTiles extends StatelessWidget {
                     },
                   ),
           ),
+          const SizedBox(height: 12),
           if (studio.tiles.isNotEmpty) ...[
-            const SizedBox(height: AppSpacing.x2),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: onManageTiles,
-                icon: const Icon(Icons.grid_view_rounded, size: 18),
-                label: Text('Manage tiles (${studio.tiles.length})'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.textPrimary,
-                  side: const BorderSide(color: AppColors.border),
+            Divider(color: AppColors.border, height: 1),
+            InkWell(
+              onTap: onManageTiles,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 13, 10, 13),
+                child: Row(
+                  children: [
+                    Icon(Icons.grid_view_rounded, size: 18, color: AppColors.textSecondary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text('Manage photos', style: AppTypography.label),
+                    ),
+                    Text(
+                      '${studio.tiles.length}',
+                      style: AppTypography.number(AppTypography.label).copyWith(color: AppColors.textMuted),
+                    ),
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right_rounded, size: 20, color: AppColors.textMuted),
+                  ],
                 ),
               ),
             ),
           ],
         ],
       ],
+    );
+  }
+}
+
+/// Small tonal action inside a grouped card ("Change", "Add", "Samples").
+class _PillButton extends StatelessWidget {
+  const _PillButton({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null;
+    return Material(
+      color: AppColors.surfaceRaised,
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: enabled ? AppColors.textPrimary : AppColors.textMuted),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: AppTypography.caption.copyWith(
+                  color: enabled ? AppColors.textPrimary : AppColors.textMuted,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -2758,6 +2858,146 @@ class _BusyBanner extends StatelessWidget {
   }
 }
 
+/// "Two steps to your photo mosaic" (web parity, 2026-12-08): 1 main photo, 2 the photos
+/// it is built from. Only shortcuts to the studio's own pickers.
+class _PhotoStepsCard extends StatelessWidget {
+  const _PhotoStepsCard({
+    required this.hasBase,
+    required this.onBase,
+    required this.onUpload,
+    required this.onSamples,
+  });
+
+  final bool hasBase;
+  final VoidCallback onBase;
+  final VoidCallback onUpload;
+  final VoidCallback onSamples;
+
+  Widget _num(int n, bool done) => Container(
+        width: 24,
+        height: 24,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: done
+              ? AppColors.success.withValues(alpha: 0.15)
+              : AppColors.surfaceRaised,
+        ),
+        child: done
+            ? Icon(Icons.check, size: 15, color: AppColors.success)
+            : Text('$n',
+                style: AppTypography.caption.copyWith(
+                    color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+      );
+
+  Widget _button(String label, VoidCallback onTap, {required bool filled}) =>
+      Material(
+        color: filled ? AppColors.accent : Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          side: filled
+              ? BorderSide.none
+              : BorderSide(color: AppColors.border),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppRadius.control),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+            child: Text(
+              label,
+              style: AppTypography.label.copyWith(
+                color: filled ? AppColors.onAccent : AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(AppSpacing.x3),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 420),
+          padding: const EdgeInsets.all(AppSpacing.x4),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Two steps to your photo mosaic',
+                  style: AppTypography.label
+                      .copyWith(fontSize: 15, fontWeight: FontWeight.w600)),
+              const SizedBox(height: AppSpacing.x3),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _num(1, hasBase),
+                  const SizedBox(width: AppSpacing.x3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Main photo', style: AppTypography.label),
+                        if (!hasBase) ...[
+                          const SizedBox(height: 2),
+                          Text('The picture the mosaic shows from a distance.',
+                              style: AppTypography.caption),
+                          const SizedBox(height: AppSpacing.x2),
+                          _button('Choose photo', onBase, filled: true),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.x3),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _num(2, false),
+                  const SizedBox(width: AppSpacing.x3),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Your photos', style: AppTypography.label),
+                        const SizedBox(height: 2),
+                        Text(
+                          'The small photos it is built from: an album, a trip, '
+                          'your camera roll. The more you add, the richer it looks.',
+                          style: AppTypography.caption,
+                        ),
+                        const SizedBox(height: AppSpacing.x2),
+                        Wrap(
+                          spacing: AppSpacing.x2,
+                          runSpacing: AppSpacing.x2,
+                          children: [
+                            _button('Upload photos', onUpload, filled: hasBase),
+                            _button('Try free samples', onSamples,
+                                filled: false),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _Hint extends StatelessWidget {
   const _Hint({required this.text});
   final String text;
@@ -2812,16 +3052,18 @@ class _StudioActionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final exportLabel = AppConfig.freeRenders ? 'Export' : 'Export (1)';
     return Container(
-      decoration: const BoxDecoration(
-        color: AppColors.surface,
+      decoration: BoxDecoration(
+        color: AppColors.background,
         border: Border(top: BorderSide(color: AppColors.border)),
       ),
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.x4,
-            vertical: AppSpacing.x3,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.x4,
+            AppSpacing.x3,
+            AppSpacing.x4,
+            AppSpacing.x2,
           ),
           child: Row(
             children: [
@@ -2872,23 +3114,32 @@ class _ActionIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final disabled = onPressed == null;
     final color = disabled ? AppColors.textMuted : AppColors.textSecondary;
-    return GestureDetector(
-      onTap: onPressed,
-      child: Container(
-        width: 60,
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.x2),
-        decoration: BoxDecoration(
-          color: AppColors.surfaceRaised,
-          borderRadius: BorderRadius.circular(AppRadius.control),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 20, color: color),
-            const SizedBox(height: 2),
-            Text(label, style: AppTypography.caption.copyWith(color: color)),
-          ],
+    // Same height as the export button, tonal, so the bar reads as one row.
+    return Semantics(
+      button: true,
+      enabled: !disabled,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onPressed,
+        child: Container(
+          width: 64,
+          height: AppSpacing.button,
+          decoration: BoxDecoration(
+            color: AppColors.surfaceRaised,
+            borderRadius: BorderRadius.circular(AppRadius.field),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 20, color: disabled ? AppColors.textMuted : AppColors.textPrimary),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                style: AppTypography.caption.copyWith(color: color, fontSize: 11, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -3008,7 +3259,7 @@ class _CaptionFieldState extends State<_CaptionField> {
             fillColor: AppColors.background,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(AppRadius.control),
-              borderSide: const BorderSide(color: AppColors.border),
+              borderSide: BorderSide(color: AppColors.border),
             ),
           ),
         ),

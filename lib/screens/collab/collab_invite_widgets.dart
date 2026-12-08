@@ -210,7 +210,7 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
                       fillColor: AppColors.background,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(AppRadius.control),
-                        borderSide: const BorderSide(color: AppColors.border),
+                        borderSide: BorderSide(color: AppColors.border),
                       ),
                     ),
                   ),
@@ -236,7 +236,7 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
                   'Paste several at once — separated by commas, spaces or new lines.',
               style: AppTypography.caption.copyWith(
                 color: _note != null
-                    ? const Color(0xFFF2D28B)
+                    ? AppColors.warning
                     : AppColors.textMuted,
               ),
             ),
@@ -258,7 +258,7 @@ class _InviteSheetState extends ConsumerState<_InviteSheet> {
                           ? null
                           : () => setState(() => _list.remove(a)),
                       backgroundColor: AppColors.background,
-                      side: const BorderSide(color: AppColors.border),
+                      side: BorderSide(color: AppColors.border),
                       visualDensity: VisualDensity.compact,
                     ),
                 ],
@@ -419,7 +419,7 @@ class _InviteCard extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'Dismiss',
-            icon: const Icon(Icons.close, size: 18, color: AppColors.textMuted),
+            icon: Icon(Icons.close, size: 18, color: AppColors.textMuted),
             onPressed: () async {
               await ref.read(collabApiProvider).dismissInvite(invite.id);
               ref.invalidate(myCollabInvitesProvider);

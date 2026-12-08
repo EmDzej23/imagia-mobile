@@ -56,7 +56,7 @@ void main() {
       expect(find.textContaining('at most 5 words'), findsOneWidget);
       await t.enterText(find.byType(TextField).first, 'Ana');
       await t.pump();
-      expect(find.text('✨ Show in picture'), findsOneWidget);
+      expect(find.text('Show in picture'), findsOneWidget);
       // Close by tapping above the sheet — the half-typed word still lands.
       await t.tapAt(const Offset(10, 10));
       await t.pumpAndSettle();
@@ -70,7 +70,7 @@ void main() {
     t.view.physicalSize = const Size(390 * 3, 844 * 3);
     t.view.devicePixelRatio = 3;
     var applied = await run(t, '', () async {
-      await t.tap(find.text('🐾 Pet'));
+      await t.tap(find.text('Pet'));
       await t.pump();
       expect(find.text('✓ 8 words — looking rich'), findsOneWidget);
       await t.tap(find.text('buddy'));
@@ -84,7 +84,7 @@ void main() {
       await t.pump();
       await t.tap(find.text('Undo clear'));
       await t.pump();
-      await t.tap(find.text('✨ Show in picture'));
+      await t.tap(find.text('Show in picture'));
       await t.pumpAndSettle();
     });
     expect(applied, 'best friend\nRex\ncuddles\nplaytime\nlove\nhome\nforever');

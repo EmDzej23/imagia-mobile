@@ -11,6 +11,7 @@ import '../../widgets/confirm_dialog.dart';
 import '../../widgets/primary_button.dart';
 import '../../widgets/sample_pack_sheet.dart';
 import '../../widgets/secondary_button.dart';
+import '../../widgets/step_header.dart';
 
 class TileLibraryScreen extends ConsumerWidget {
   const TileLibraryScreen({super.key});
@@ -39,168 +40,174 @@ class TileLibraryScreen extends ConsumerWidget {
         ? AppColors.accent
         : tiles.isEmpty
         ? AppColors.textMuted
-        : AppColors.textSecondary;
+        : AppColors.textPrimary;
+    final collage = studio.settings.mosaicMode == 'collage';
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Tile photos'),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: AppSpacing.x4),
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.x3,
-                  vertical: AppSpacing.x1,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.chip),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Text(
-                  '${tiles.length}',
-                  style: AppTypography.number(
-                    AppTypography.label,
-                  ).copyWith(color: countColor),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
+      appBar: AppBar(),
       body: SafeArea(
-        child: Column(
-          children: [
-            if (studio.isUploadingTiles)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.screen,
-                  AppSpacing.x3,
-                  AppSpacing.screen,
-                  0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      studio.uploadDone == 0
-                          ? 'Preparing photos…'
-                          : 'Adding ${studio.uploadDone}/${studio.uploadTotal}…',
-                      style: AppTypography.caption,
-                    ),
-                    const SizedBox(height: AppSpacing.x2),
-                    // Indeterminate "loader" until the first tile lands, then
-                    // switch to a real progress bar.
-                    studio.uploadDone == 0
-                        ? const AppIndeterminateBar()
-                        : AppProgressBar(
-                            percent:
-                                studio.uploadDone / studio.uploadTotal * 100,
-                          ),
-                  ],
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            AppSpacing.x2,
+            AppSpacing.screen,
+            AppSpacing.x4,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              StepHeader(
+                step: 2,
+                total: collage ? 1 : 2,
+                title: 'Add your photos',
+                subtitle: collage
+                    ? 'Every photo you add appears once in the collage.'
+                    : 'The small photos your mosaic is built from. '
+                          'More, and more varied, photos give a better result.',
+                trailing: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceRaised,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '${tiles.length}',
+                    style: AppTypography.number(
+                      AppTypography.label,
+                    ).copyWith(color: countColor, fontWeight: FontWeight.w600),
+                  ),
                 ),
               ),
-            Expanded(
-              child: tiles.isEmpty && !studio.isUploadingTiles
-                  ? _Empty()
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(AppSpacing.screen),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 4,
-                            mainAxisSpacing: AppSpacing.x2,
-                            crossAxisSpacing: AppSpacing.x2,
-                          ),
-                      itemCount: tiles.length,
-                      itemBuilder: (context, i) {
-                        final tile = tiles[i];
-                        return Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                AppRadius.chip,
-                              ),
-                              child: RawImage(
-                                image: tile.thumbnail,
-                                fit: BoxFit.cover,
-                              ),
+              const SizedBox(height: AppSpacing.x6),
+              if (studio.isUploadingTiles) ...[
+                Text(
+                  studio.uploadDone == 0
+                      ? 'Preparing photos…'
+                      : 'Adding ${studio.uploadDone}/${studio.uploadTotal}…',
+                  style: AppTypography.caption,
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                // Indeterminate "loader" until the first tile lands, then
+                // switch to a real progress bar.
+                studio.uploadDone == 0
+                    ? const AppIndeterminateBar()
+                    : AppProgressBar(
+                        percent: studio.uploadDone / studio.uploadTotal * 100,
+                      ),
+                const SizedBox(height: AppSpacing.x3),
+              ],
+              Expanded(
+                child: tiles.isEmpty && !studio.isUploadingTiles
+                    ? StagePanel(
+                        onTap: controller.pickTileImages,
+                        child: _Empty(),
+                      )
+                    : GridView.builder(
+                        padding: EdgeInsets.zero,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 4,
+                              mainAxisSpacing: 6,
+                              crossAxisSpacing: 6,
                             ),
-                            Positioned(
-                              top: 0,
-                              right: 0,
-                              child: GestureDetector(
-                                onTap: () async {
-                                  if (await confirmDestructive(
-                                    context,
-                                    title: 'Remove this photo?',
-                                    message:
-                                        'It will no longer be used in your '
-                                        'mosaic. You can add it again later.',
-                                  )) {
-                                    controller.removeTile(tile.id);
-                                  }
-                                },
-                                child: Container(
-                                  decoration: const BoxDecoration(
-                                    color: Colors.black54,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  padding: const EdgeInsets.all(2),
-                                  child: const Icon(
-                                    Icons.close,
-                                    size: 14,
-                                    color: Colors.white,
+                        itemCount: tiles.length,
+                        itemBuilder: (context, i) {
+                          final tile = tiles[i];
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(6),
+                                child: RawImage(
+                                  image: tile.thumbnail,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: GestureDetector(
+                                  onTap: () async {
+                                    if (await confirmDestructive(
+                                      context,
+                                      title: 'Remove this photo?',
+                                      message:
+                                          'It will no longer be used in your '
+                                          'mosaic. You can add it again later.',
+                                    )) {
+                                      controller.removeTile(tile.id);
+                                    }
+                                  },
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.6,
+                                      ),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    padding: const EdgeInsets.all(3),
+                                    child: const Icon(
+                                      Icons.close,
+                                      size: 13,
+                                      color: Colors.white,
+                                    ),
                                   ),
                                 ),
                               ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(AppSpacing.screen),
-              child: Column(
+                            ],
+                          );
+                        },
+                      ),
+              ),
+              const SizedBox(height: AppSpacing.x4),
+              Row(
                 children: [
-                  SecondaryButton(
-                    label: 'Add photos',
-                    icon: Icons.add_photo_alternate_outlined,
-                    onPressed: studio.isUploadingTiles
-                        ? null
-                        : controller.pickTileImages,
+                  Expanded(
+                    child: SecondaryButton(
+                      label: 'Add photos',
+                      icon: Icons.add_photo_alternate_outlined,
+                      onPressed: studio.isUploadingTiles
+                          ? null
+                          : controller.pickTileImages,
+                    ),
                   ),
-                  const SizedBox(height: AppSpacing.x2),
-                  SecondaryButton(
-                    label: 'Free sample photos',
-                    icon: Icons.auto_awesome_outlined,
-                    onPressed: studio.isUploadingTiles
-                        ? null
-                        : () async {
-                            final folder = await showSamplePackPicker(context);
-                            if (folder != null) {
-                              controller.loadSampleTiles(folder);
-                            }
-                          },
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                  PrimaryButton(
-                    label: 'Continue',
-                    onPressed: tiles.isEmpty
-                        ? null
-                        // Swap the whole create flow (photo → tiles) for the
-                        // studio, so back from the studio goes to the projects
-                        // list, same as opening an existing project there.
-                        : () => GoRouter.of(context)
-                            ..go('/')
-                            ..push('/create/studio'),
+                  const SizedBox(width: AppSpacing.x2),
+                  Expanded(
+                    child: SecondaryButton(
+                      label: 'Free samples',
+                      icon: Icons.auto_awesome_outlined,
+                      onPressed: studio.isUploadingTiles
+                          ? null
+                          : () async {
+                              final folder = await showSamplePackPicker(
+                                context,
+                              );
+                              if (folder != null) {
+                                controller.loadSampleTiles(folder);
+                              }
+                            },
+                    ),
                   ),
                 ],
               ),
-            ),
-          ],
+              const SizedBox(height: AppSpacing.x2),
+              PrimaryButton(
+                label: 'Continue',
+                onPressed: tiles.isEmpty
+                    ? null
+                    // Swap the whole create flow (photo → tiles) for the
+                    // studio, so back from the studio goes to the projects
+                    // list, same as opening an existing project there.
+                    : () => GoRouter.of(context)
+                        ..go('/')
+                        ..push('/create/studio'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -210,25 +217,11 @@ class TileLibraryScreen extends ConsumerWidget {
 class _Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.grid_view, size: 64, color: AppColors.textMuted),
-          const SizedBox(height: AppSpacing.x3),
-          Text(
-            'Add the photos your mosaic is built from',
-            textAlign: TextAlign.center,
-            style: AppTypography.body.copyWith(color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: AppSpacing.x1),
-          Text(
-            'More and more varied photos give a better result',
-            textAlign: TextAlign.center,
-            style: AppTypography.caption,
-          ),
-        ],
-      ),
+    return const EmptyMessage(
+      icon: Icons.grid_view_rounded,
+      title: 'No photos yet',
+      subtitle:
+          'Add an album, a trip or your camera roll — 30 or more works best.',
     );
   }
 }

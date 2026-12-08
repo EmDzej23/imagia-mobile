@@ -5,7 +5,9 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../api/api_client.dart';
@@ -150,6 +152,53 @@ class AuthController extends Notifier<AuthState> {
   /// WebViews, so this must NOT use a WebView. Captures the `imagia://` redirect
   /// and its `?token=`.
   Future<void> signInWithGoogle() async {
+    // Android: the phone's own Google account picker — no browser, so nothing can get
+    // lost handing the login back to the app (Samsung Internet kept doing that:
+    // 2026-12-05, users stuck signing in 5+ times). If native sign-in isn't available
+    // (no Google Play services, not set up in Google Cloud yet, …) it falls back to the
+    // browser flow below, exactly as before. Cancelling the picker just stops.
+    if (Platform.isAndroid) {
+      final native = await _tryNativeGoogle();
+      if (native == _NativeGoogle.done || native == _NativeGoogle.cancelled) return;
+    }
+    await _signInWithGoogleBrowser();
+  }
+
+  static Future<void>? _googleInit;
+
+  /// Native Android Google sign-in. [_NativeGoogle.unavailable] → use the browser.
+  Future<_NativeGoogle> _tryNativeGoogle() async {
+    final String idToken;
+    try {
+      final serverClientId = await _auth.googleServerClientId();
+      if (serverClientId == null) return _NativeGoogle.unavailable;
+      _googleInit ??= GoogleSignIn.instance.initialize(serverClientId: serverClientId);
+      await _googleInit;
+      if (!GoogleSignIn.instance.supportsAuthenticate()) return _NativeGoogle.unavailable;
+      final account = await GoogleSignIn.instance.authenticate(scopeHint: const ['email']);
+      final token = account.authentication.idToken;
+      if (token == null || token.isEmpty) return _NativeGoogle.unavailable;
+      idToken = token;
+    } on GoogleSignInException catch (e) {
+      if (e.code == GoogleSignInExceptionCode.canceled) return _NativeGoogle.cancelled;
+      debugPrint('[auth] native Google sign-in unavailable (${e.code}): ${e.description}');
+      _googleInit = null; // try a fresh initialize next time
+      return _NativeGoogle.unavailable;
+    } catch (e) {
+      debugPrint('[auth] native Google sign-in unavailable: $e');
+      _googleInit = null;
+      return _NativeGoogle.unavailable;
+    }
+    // Got Google's token: from here a failure is a real error (shown to the user),
+    // not a reason to open the browser.
+    final token = await _auth.signInGoogleNative(idToken);
+    await _tokens.write(token);
+    await _loadUser();
+    return _NativeGoogle.done;
+  }
+
+  /// The browser flow (iOS always; Android when native sign-in isn't available).
+  Future<void> _signInWithGoogleBrowser() async {
     final startUrl = _auth.googleStartUrl();
     final result = await FlutterWebAuth2.authenticate(
       url: startUrl,
@@ -208,6 +257,13 @@ class AuthController extends Notifier<AuthState> {
   }
 
   Future<void> signOut() async {
+    // Android native Google sign-in: forget the chosen account, so the next sign-in
+    // shows the account picker again (best effort; never blocks signing out).
+    if (Platform.isAndroid && _googleInit != null) {
+      try {
+        await GoogleSignIn.instance.signOut();
+      } catch (_) {}
+    }
     final token = await _tokens.read();
     if (token != null) {
       // Best-effort server-side revoke; ignore failures.
@@ -236,3 +292,6 @@ class AuthController extends Notifier<AuthState> {
     state = const AuthState.signedOut();
   }
 }
+
+/// How the native Android Google sign-in ended.
+enum _NativeGoogle { done, cancelled, unavailable }

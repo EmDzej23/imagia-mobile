@@ -77,6 +77,28 @@ class AuthApi {
     return _extractToken(res.data);
   }
 
+  /// The Google client the native Android sign-in asks for (`serverClientId`), from
+  /// the server — so it can change without an app release. Null if unavailable.
+  Future<String?> googleServerClientId() async {
+    try {
+      final res = await _dio.get<dynamic>('/api/mobile/auth/google-native/config');
+      final data = res.data;
+      final id = data is Map ? data['serverClientId'] : null;
+      return (res.statusCode == 200 && id is String && id.isNotEmpty) ? id : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Native Android Google sign-in: the server verifies Google's ID token and
+  /// returns a session token (like [signInApple]).
+  Future<String> signInGoogleNative(String idToken) async {
+    final res = await _post('/api/mobile/auth/google-native', {
+      'idToken': idToken,
+    }, 'Google sign-in failed.');
+    return _extractToken(res.data);
+  }
+
   String? tokenFromRedirect(Uri uri) {
     final fromQuery = uri.queryParameters['token'];
     if (fromQuery != null && fromQuery.isNotEmpty) return fromQuery;

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../widgets/step_header.dart' show StepHeader;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/print_api.dart';
@@ -125,13 +127,15 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
     final r = widget.recipient;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Review order')),
+      appBar: AppBar(),
       body: SafeArea(
         child: Stack(
           children: [
             ListView(
               padding: const EdgeInsets.all(AppSpacing.screen),
               children: [
+                const StepHeader(step: 2, total: 2, title: 'Review your order'),
+                const SizedBox(height: AppSpacing.x6),
                 AspectRatio(
                   aspectRatio: 0.82,
                   child: AppCard(
@@ -162,7 +166,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                         style: AppTypography.label,
                       ),
                       Text(d.sizeLabel, style: AppTypography.caption),
-                      const Divider(
+                      Divider(
                         color: AppColors.border,
                         height: AppSpacing.x6,
                       ),
@@ -215,7 +219,7 @@ class _OrderReviewScreenState extends ConsumerState<OrderReviewScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const CircularProgressIndicator(color: AppColors.accent),
+                      CircularProgressIndicator(color: AppColors.accent),
                       const SizedBox(height: AppSpacing.x4),
                       Text(
                         _step,

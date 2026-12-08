@@ -37,8 +37,9 @@ class AppCard extends StatelessWidget {
     final r = radius ?? AppRadius.card;
     final borderRadius = BorderRadius.circular(r);
 
-    Widget inner =
-        padding == null ? child : Padding(padding: padding!, child: child);
+    Widget inner = padding == null
+        ? child
+        : Padding(padding: padding!, child: child);
     // Clip only the child (media) — clipping the whole box would also clip the
     // drop shadow.
     if (clip) {
@@ -60,6 +61,9 @@ class AppCard extends StatelessWidget {
 
     if (onTap == null && onLongPress == null) return content;
     return PressableScale(
-        onPressed: onTap, onLongPress: onLongPress, child: content);
+      onPressed: onTap,
+      onLongPress: onLongPress,
+      child: content,
+    );
   }
 }

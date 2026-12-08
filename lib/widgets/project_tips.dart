@@ -38,7 +38,11 @@ class ProjectTipsCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.lightbulb_outline, size: 18, color: AppColors.accent),
+              Icon(
+                Icons.lightbulb_outline,
+                size: 18,
+                color: AppColors.accent,
+              ),
               const SizedBox(width: AppSpacing.x2),
               Expanded(
                 child: Column(
@@ -46,15 +50,21 @@ class ProjectTipsCard extends StatelessWidget {
                   children: [
                     Row(
                       children: [
-                        Text('Tips from the Imagia team',
-                            style: AppTypography.label.copyWith(color: AppColors.accent)),
+                        Text(
+                          'Tips from the Imagia team',
+                          style: AppTypography.label.copyWith(
+                            color: AppColors.accent,
+                          ),
+                        ),
                         if (!tip.read) ...[
                           const SizedBox(width: AppSpacing.x2),
                           Container(
                             width: 7,
                             height: 7,
-                            decoration: const BoxDecoration(
-                                color: AppColors.accent, shape: BoxShape.circle),
+                            decoration: BoxDecoration(
+                              color: AppColors.accent,
+                              shape: BoxShape.circle,
+                            ),
                           ),
                         ],
                       ],
@@ -69,7 +79,11 @@ class ProjectTipsCard extends StatelessWidget {
                   ],
                 ),
               ),
-              const Icon(Icons.chevron_right, size: 18, color: AppColors.textSecondary),
+              Icon(
+                Icons.chevron_right,
+                size: 18,
+                color: AppColors.textSecondary,
+              ),
               SizedBox(
                 width: 32,
                 height: 32,
@@ -99,19 +113,30 @@ Future<void> showProjectTipsSheet(BuildContext context, ProjectTip tip) {
     showDragHandle: true,
     builder: (ctx) => SafeArea(
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.75),
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
-              AppSpacing.x4, 0, AppSpacing.x4, AppSpacing.x4),
+            AppSpacing.x4,
+            0,
+            AppSpacing.x4,
+            AppSpacing.x4,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Row(
                 children: [
-                  const Icon(Icons.lightbulb_outline, color: AppColors.accent),
+                  Icon(Icons.lightbulb_outline, color: AppColors.accent),
                   const SizedBox(width: AppSpacing.x2),
-                  Expanded(child: Text('Tips for your project', style: AppTypography.title)),
+                  Expanded(
+                    child: Text(
+                      'Tips for your project',
+                      style: AppTypography.title,
+                    ),
+                  ),
                 ],
               ),
               const SizedBox(height: AppSpacing.x1),

@@ -13,10 +13,23 @@ import 'package:flutter/foundation.dart';
 /// decodes it at the size the zoom needs, and keeps a bounded number of them.
 /// Painters repaint through [version] when copies arrive.
 class HiResTiles {
-  HiResTiles({required this.fetch, this.pixelBudget = 24 * 1000 * 1000});
+  HiResTiles({
+    required this.fetch,
+    this.fetchSized,
+    this.pixelBudget = 24 * 1000 * 1000,
+    this.maxConcurrent = 4,
+  });
 
   /// Bytes of a tile's stored photo, by tile id (null = unavailable).
   final Future<Uint8List?> Function(String tileId) fetch;
+
+  /// Optional: bytes of a copy at least [longSide] px (the server's pre-sized
+  /// `_SIZE.jpg` versions — far smaller than the original, so a zoom full of photos
+  /// turns sharp in a second or two). When set it is used instead of [fetch].
+  final Future<Uint8List?> Function(String tileId, int longSide)? fetchSized;
+
+  /// Photos fetched at once.
+  final int maxConcurrent;
 
   /// Total decoded pixels kept (≈ 4 bytes each on the GPU).
   final int pixelBudget;
@@ -101,7 +114,7 @@ class HiResTiles {
   }
 
   void _pump() {
-    while (!_disposed && _active < 4 && _queue.isNotEmpty) {
+    while (!_disposed && _active < maxConcurrent && _queue.isNotEmpty) {
       final id = _queue.removeLast();
       _active++;
       _inFlight.add(id);
@@ -127,13 +140,14 @@ class HiResTiles {
 
   Future<void> _load(String id) async {
     try {
-      final bytes = await fetch(id);
+      final want = _wantSize[id] ?? maxLongSide;
+      final sized = fetchSized;
+      final bytes = sized != null ? await sized(id, want) : await fetch(id);
       if (_disposed) return;
       if (bytes == null) {
         _fail(id);
         return;
       }
-      final want = _wantSize[id] ?? maxLongSide;
       // Probe the size, then decode straight to the wanted long side (never upscale).
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
       final desc = await ui.ImageDescriptor.encoded(buffer);
@@ -157,8 +171,12 @@ class HiResTiles {
       // Not disposed: a frame being painted may still hold it (see _evict).
       _images[id] = _Copy(
         img,
-        // The whole photo, or as much as is ever decoded: nothing sharper exists.
-        complete: scale >= 1 || want >= maxLongSide,
+        // The whole photo, or as much as is ever decoded: nothing sharper exists. A
+        // pre-sized copy is only "whole" when it is the biggest asked for, or the photo
+        // itself is smaller than what was asked (its copies stop growing there).
+        complete: sized != null
+            ? want >= maxLongSide || long < want * 0.8
+            : scale >= 1 || want >= maxLongSide,
         used: _clock.elapsedMilliseconds,
       );
       _pixels += img.width * img.height;
@@ -200,4 +218,19 @@ class _Copy {
   int used;
   int get long => math.max(image.width, image.height);
   int get pixels => image.width * image.height;
+}
+
+/// The server's pre-sized copy of a tile photo (`lib/tile-resize.ts` on the web): the
+/// upload makes `…name_SIZE.jpg` (longest side SIZE, 128–1024 px) for any original —
+/// the extension is replaced, so a `.png` gets `_SIZE.jpg` too. A URL that already is
+/// a pre-sized copy has its size swapped. Null when [url] has no file extension.
+String? presizedTileUrl(String url, int size) {
+  final ext = RegExp(r'\.[A-Za-z0-9]+$').firstMatch(url);
+  if (ext == null) return null;
+  var stem = url.substring(0, ext.start);
+  final presized = RegExp(r'_(128|256|384|512|768|1024)$');
+  if (ext.group(0)!.toLowerCase() == '.jpg' && presized.hasMatch(stem)) {
+    stem = stem.replaceFirst(presized, '');
+  }
+  return '${stem}_$size.jpg';
 }

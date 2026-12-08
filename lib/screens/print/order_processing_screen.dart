@@ -113,7 +113,7 @@ class _OrderProcessingScreenState extends ConsumerState<OrderProcessingScreen> {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(
+            Icon(
               Icons.check_circle_outline,
               size: 72,
               color: AppColors.success,
@@ -142,7 +142,7 @@ class _OrderProcessingScreenState extends ConsumerState<OrderProcessingScreen> {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.error_outline, size: 72, color: AppColors.error),
+            Icon(Icons.error_outline, size: 72, color: AppColors.error),
             const SizedBox(height: AppSpacing.x4),
             Text(
               'We couldn\'t finish your order',
@@ -187,7 +187,7 @@ class _OrderProcessingScreenState extends ConsumerState<OrderProcessingScreen> {
         return Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const CircularProgressIndicator(color: AppColors.accent),
+            CircularProgressIndicator(color: AppColors.accent),
             const SizedBox(height: AppSpacing.x6),
             Text(
               job.productName ?? 'Your print',

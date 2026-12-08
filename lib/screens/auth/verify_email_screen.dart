@@ -115,7 +115,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
   Widget build(BuildContext context) {
     final busy = _checking || _sending;
     return Scaffold(
-      appBar: AppBar(title: const Text('Verify your email')),
+      appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x6),
@@ -123,16 +123,26 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const SizedBox(height: AppSpacing.x8),
-              const Icon(
-                Icons.mark_email_unread_outlined,
-                size: 56,
-                color: AppColors.accent,
+              Center(
+                child: Container(
+                  width: 76,
+                  height: 76,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppColors.accent.withValues(alpha: 0.14),
+                  ),
+                  child: Icon(
+                    Icons.mark_email_unread_outlined,
+                    size: 36,
+                    color: AppColors.accent,
+                  ),
+                ),
               ),
               const SizedBox(height: AppSpacing.x6),
               Text(
                 'Check your inbox',
                 textAlign: TextAlign.center,
-                style: AppTypography.title,
+                style: AppTypography.largeTitle,
               ),
               const SizedBox(height: AppSpacing.x3),
               Text.rich(
@@ -144,7 +154,7 @@ class _VerifyEmailScreenState extends ConsumerState<VerifyEmailScreen> {
                     const TextSpan(text: 'We sent a link to '),
                     TextSpan(
                       text: widget.email,
-                      style: const TextStyle(color: AppColors.textPrimary),
+                      style: TextStyle(color: AppColors.textPrimary),
                     ),
                     const TextSpan(
                       text:

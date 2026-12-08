@@ -9,20 +9,26 @@ abstract final class AppSpacing {
   static const double x12 = 48;
 
   /// Horizontal screen padding.
-  static const double screen = 16;
+  static const double screen = 20;
+
+  /// Height of the main full-width buttons (primary / secondary).
+  static const double button = 52;
 
   /// Minimum touch target.
   static const double touchTarget = 48;
 }
 
-/// Corner radius tokens. Echoes the rectangular tiles without being literal.
+/// Corner radius tokens — the web's Pro tool radii (2026-12-08): tighter, tool-like.
 abstract final class AppRadius {
   /// Cards and sheets.
-  static const double card = 16;
+  static const double card = 14;
 
   /// Buttons and controls.
   static const double control = 8;
 
+  /// Big buttons, inputs and panels inside a screen.
+  static const double field = 12;
+
   /// Chips.
-  static const double chip = 4;
+  static const double chip = 6;
 }

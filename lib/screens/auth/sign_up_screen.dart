@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
+import 'auth_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../api/auth_api.dart';
@@ -87,14 +89,19 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Create account')),
+      appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x6),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const SizedBox(height: AppSpacing.x4),
+              const SizedBox(height: AppSpacing.x2),
+              const AuthBrandHeader(
+                title: 'Create your account',
+                subtitle: 'Your mosaics are saved to it, on the web and in the app.',
+              ),
+              const SizedBox(height: AppSpacing.x8),
               AppTextField(
                 label: 'Name',
                 controller: _name,
@@ -137,6 +144,7 @@ class _SignUpScreenState extends ConsumerState<SignUpScreen> {
                 loading: _busy,
                 onPressed: _busy ? null : _signUp,
               ),
+              const SizedBox(height: AppSpacing.x6),
             ],
           ),
         ),

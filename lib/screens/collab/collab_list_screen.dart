@@ -9,6 +9,7 @@ import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
 import '../../widgets/app_card.dart';
 import '../../widgets/primary_button.dart';
+import '../../widgets/segmented_selector.dart' show SectionLabel;
 import 'collab_invite_widgets.dart';
 
 /// "Group mosaics": the user's spaces and the way to start one. A space is a link the
@@ -48,7 +49,7 @@ class CollabListScreen extends ConsumerWidget {
             ),
             const SizedBox(height: AppSpacing.x6),
             ...spaces.when(
-              loading: () => const [
+              loading: () => [
                 Padding(
                   padding: EdgeInsets.all(AppSpacing.x8),
                   child: Center(
@@ -71,8 +72,8 @@ class CollabListScreen extends ConsumerWidget {
                       ),
                     ]
                   : [
-                      Text('Yours', style: AppTypography.label),
-                      const SizedBox(height: AppSpacing.x2),
+                      const SectionLabel('Your group mosaics'),
+                      const SizedBox(height: 10),
                       for (final s in list) ...[
                         _SpaceTile(space: s),
                         const SizedBox(height: AppSpacing.x2),
@@ -92,49 +93,63 @@ class _Intro extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     Widget step(String n, String text) => Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.x2),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 22,
-            height: 22,
+            width: 26,
+            height: 26,
             alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: AppColors.primary,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceRaised,
               shape: BoxShape.circle,
             ),
             child: Text(
               n,
               style: AppTypography.caption.copyWith(
                 color: AppColors.textPrimary,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),
           const SizedBox(width: AppSpacing.x3),
-          Expanded(child: Text(text, style: AppTypography.body)),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(text, style: AppTypography.body.copyWith(fontSize: 15, height: 1.4)),
+            ),
+          ),
         ],
       ),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Make a mosaic together', style: AppTypography.title),
+        Text('Make a mosaic together', style: AppTypography.largeTitle),
         const SizedBox(height: AppSpacing.x2),
         Text(
           'For a birthday, a wedding, a team or a class.',
-          style: AppTypography.caption,
+          style: AppTypography.body.copyWith(color: AppColors.textSecondary, fontSize: 15),
         ),
         const SizedBox(height: AppSpacing.x4),
-        step(
-          '1',
-          'Send one link to the group (WhatsApp, Messages, a QR code).',
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x4, vertical: 4),
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            borderRadius: BorderRadius.circular(AppRadius.card),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            children: [
+              step('1', 'Send one link to the group (WhatsApp, Messages, a QR code).'),
+              Divider(color: AppColors.border, height: 1),
+              step('2', 'Everyone adds photos from their phone — no account, no app.'),
+              Divider(color: AppColors.border, height: 1),
+              step('3', 'You build the mosaic from all of them.'),
+            ],
+          ),
         ),
-        step(
-          '2',
-          'Everyone adds photos from their phone — no account, no app.',
-        ),
-        step('3', 'You build the mosaic from all of them.'),
       ],
     );
   }
@@ -150,34 +165,62 @@ class _SpaceTile extends StatelessWidget {
       '${space.tileCount} photo${space.tileCount == 1 ? '' : 's'}',
       if (space.contributors > 0)
         '${space.contributors} ${space.contributors == 1 ? 'person' : 'people'}',
-      if (space.isLive) 'live',
     ].join(' · ');
     return AppCard(
       onTap: () => context.push('/collab/${space.shareId}'),
-      padding: const EdgeInsets.all(AppSpacing.x4),
+      padding: const EdgeInsets.all(AppSpacing.x3),
       child: Row(
         children: [
-          Icon(
-            space.isLive ? Icons.bolt_outlined : Icons.groups_outlined,
-            color: AppColors.accent,
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceRaised,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              space.isLive ? Icons.bolt_rounded : Icons.groups_rounded,
+              color: space.isLive ? AppColors.accent : AppColors.textPrimary,
+              size: 22,
+            ),
           ),
           const SizedBox(width: AppSpacing.x3),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  space.name,
-                  style: AppTypography.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        space.name,
+                        style: AppTypography.label.copyWith(fontWeight: FontWeight.w600, fontSize: 15),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (space.isLive) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.accent.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          'LIVE',
+                          style: AppTypography.overline.copyWith(color: AppColors.accent, fontSize: 10),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: 2),
                 Text(sub, style: AppTypography.caption),
               ],
             ),
           ),
-          const Icon(Icons.chevron_right, color: AppColors.textMuted),
+          Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
         ],
       ),
     );
@@ -303,7 +346,7 @@ class _CreateSheetState extends ConsumerState<_CreateSheet> {
               ),
             ),
             const SizedBox(height: AppSpacing.x4),
-            Text('Start a group mosaic', style: AppTypography.title),
+            Text('Start a group mosaic', style: AppTypography.title.copyWith(fontSize: 22)),
             const SizedBox(height: AppSpacing.x4),
             TextField(
               controller: _name,
@@ -320,8 +363,8 @@ class _CreateSheetState extends ConsumerState<_CreateSheet> {
                 filled: true,
                 fillColor: AppColors.background,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.control),
-                  borderSide: const BorderSide(color: AppColors.border),
+                  borderRadius: BorderRadius.circular(AppRadius.field),
+                  borderSide: BorderSide(color: AppColors.border),
                 ),
               ),
             ),

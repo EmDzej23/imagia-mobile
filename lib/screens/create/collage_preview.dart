@@ -121,7 +121,7 @@ class _CollagePreviewState extends ConsumerState<CollagePreview> {
               ),
             ),
             if (_laying || collage.cutting > 0)
-              const Positioned(
+              Positioned(
                 top: 12,
                 right: 12,
                 child: SizedBox(

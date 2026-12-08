@@ -5,8 +5,8 @@ import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
 import 'pressable.dart';
 
-/// Filled primary action with the brand gradient + soft glow. Full-width on
-/// action screens; shows a spinner while [loading]. Design §4.
+/// The one main action on a screen: solid accent, dark label, 52px. Disabled it turns
+/// a calm grey (a faded orange read as broken). Shows a spinner while [loading].
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton({
     super.key,
@@ -26,42 +26,54 @@ class PrimaryButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null && !loading;
+    // Loading keeps the accent (it is working, not unavailable).
+    final active = enabled || loading;
+    final fg = active ? AppColors.onAccent : AppColors.textMuted;
 
-    return PressableScale(
-      onPressed: enabled ? onPressed : null,
-      child: AnimatedOpacity(
-        opacity: enabled ? 1 : 0.45,
-        duration: const Duration(milliseconds: 150),
-        child: Container(
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: label,
+      excludeSemantics: true,
+      child: PressableScale(
+        onPressed: enabled ? onPressed : null,
+        scale: 0.98,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
           width: fullWidth ? double.infinity : null,
-          height: AppSpacing.touchTarget,
+          height: AppSpacing.button,
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x6),
+          // Disabled: an empty outline — distinct from the grey secondary buttons.
           decoration: BoxDecoration(
-            gradient: AppGradients.brand,
-            borderRadius: BorderRadius.circular(AppRadius.control),
-            boxShadow: enabled
-                ? AppGradients.glow(AppColors.gradientEnd, opacity: 0.35)
-                : null,
+            color: active ? AppColors.accent : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.field),
+            border: active ? null : Border.all(color: AppColors.border),
           ),
           alignment: Alignment.center,
           child: loading
-              ? const SizedBox(
+              ? SizedBox(
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: AppColors.textPrimary,
+                    strokeWidth: 2.2,
+                    color: AppColors.onAccent,
                   ),
                 )
               : Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (icon != null) ...[
-                      Icon(icon, size: 20, color: AppColors.textPrimary),
+                      Icon(icon, size: 20, color: fg),
                       const SizedBox(width: AppSpacing.x2),
                     ],
-                    Text(label,
-                        style: AppTypography.label
-                            .copyWith(color: AppColors.textPrimary)),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.button.copyWith(color: fg),
+                      ),
+                    ),
                   ],
                 ),
         ),

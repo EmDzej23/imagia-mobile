@@ -120,7 +120,7 @@ class _AncientPreviewState extends State<AncientPreview> {
   Widget build(BuildContext context) {
     final img = _image;
     if (img == null) {
-      return const Center(
+      return Center(
         child: CircularProgressIndicator(color: AppColors.accent),
       );
     }

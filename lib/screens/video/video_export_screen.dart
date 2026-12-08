@@ -94,7 +94,7 @@ class _VideoExportScreenState extends ConsumerState<VideoExportScreen> {
               controller: _caption,
               enabled: !video.isBusy,
               style: AppTypography.body,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 filled: true,
                 fillColor: AppColors.surface,
               ),
@@ -189,7 +189,7 @@ class _VideoExportScreenState extends ConsumerState<VideoExportScreen> {
       case VideoPhase.failed:
         return Column(
           children: [
-            const Icon(Icons.error_outline, color: AppColors.error, size: 56),
+            Icon(Icons.error_outline, color: AppColors.error, size: 56),
             const SizedBox(height: AppSpacing.x3),
             Text(
               video.error ?? 'Video failed',
@@ -258,7 +258,7 @@ class _VideoPreviewPlayerState extends State<_VideoPreviewPlayer> {
   @override
   Widget build(BuildContext context) {
     if (!_controller.value.isInitialized) {
-      return const AspectRatio(
+      return AspectRatio(
         aspectRatio: 9 / 16,
         child: ColoredBox(
           color: AppColors.surface,

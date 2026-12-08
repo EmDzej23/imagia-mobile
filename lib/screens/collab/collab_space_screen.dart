@@ -124,7 +124,7 @@ class _CollabSpaceScreenState extends ConsumerState<CollabSpaceScreen>
         ],
       ),
       body: async.when(
-        loading: () => const Center(
+        loading: () => Center(
           child: CircularProgressIndicator(color: AppColors.accent),
         ),
         error: (e, _) => _Problem(
@@ -218,6 +218,7 @@ class _OrganiserBody extends ConsumerWidget {
                 shareId: shareId,
                 name: st.name ?? 'our mosaic',
                 live: st.isLive,
+                emphasise: st.isLive || st.tiles == 0,
               ),
               SpaceInvitesList(shareId: shareId),
               const SizedBox(height: AppSpacing.x4),
@@ -247,7 +248,7 @@ class _OrganiserBody extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.x6),
               if (tiles.isNotEmpty) ...[
-                Text('Photos (${st.tiles})', style: AppTypography.label),
+                Text('Photos (${st.tiles})', style: AppTypography.headline.copyWith(fontSize: 16)),
                 const SizedBox(height: AppSpacing.x1),
                 Text(
                   'Tap a photo to see who sent it or remove it.',
@@ -311,9 +312,14 @@ class _ShareCard extends StatelessWidget {
     required this.shareId,
     required this.name,
     required this.live,
+    this.emphasise = true,
   });
   final String shareId, name;
   final bool live;
+
+  /// "Send the link" is the screen's one orange button while photos are still being
+  /// collected; once there are photos "Build the mosaic" takes that role.
+  final bool emphasise;
 
   @override
   Widget build(BuildContext context) {
@@ -323,14 +329,14 @@ class _ShareCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Invite people', style: AppTypography.label),
+          Text('Invite people', style: AppTypography.headline.copyWith(fontSize: 16)),
           const SizedBox(height: AppSpacing.x1),
           Text(
             'They open the link and add photos from their phone — no account, no app.',
             style: AppTypography.caption,
           ),
           const SizedBox(height: AppSpacing.x3),
-          PrimaryButton(
+          (emphasise ? PrimaryButton.new : _secondary)(
             label: 'Send the link',
             icon: Icons.ios_share,
             onPressed: () {
@@ -412,7 +418,7 @@ class _MainPictureCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Main picture', style: AppTypography.label),
+          Text('Main picture', style: AppTypography.headline.copyWith(fontSize: 16)),
           const SizedBox(height: AppSpacing.x1),
           Text(
             chosen == null
@@ -470,7 +476,7 @@ class _MainPictureCard extends ConsumerWidget {
                           child: _Thumb(item: b, onTap: null),
                         ),
                         if (on)
-                          const Positioned(
+                          Positioned(
                             right: 4,
                             top: 4,
                             child: CircleAvatar(
@@ -722,7 +728,7 @@ class _LiveOrganiserState extends ConsumerState<_LiveOrganiser> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('1 · Choose the main picture', style: AppTypography.label),
+            Text('1 · Choose the main picture', style: AppTypography.headline.copyWith(fontSize: 16)),
             const SizedBox(height: AppSpacing.x1),
             Text(
               'The guests’ photos will form this picture, filling in live as they arrive.',
@@ -976,7 +982,7 @@ class _LiveSetupCardState extends State<_LiveSetupCard> {
       onSelected: widget.busy ? null : (_) => tap(),
       selectedColor: AppColors.primaryBright,
       backgroundColor: AppColors.background,
-      side: const BorderSide(color: AppColors.border),
+      side: BorderSide(color: AppColors.border),
       labelStyle: AppTypography.caption.copyWith(color: AppColors.textPrimary),
     );
     return AppCard(
@@ -1417,7 +1423,7 @@ class _PhotoSheet extends ConsumerWidget {
           if (canCrop)
             TextButton.icon(
               onPressed: () => Navigator.pop(context, 'crop'),
-              icon: const Icon(Icons.crop, color: AppColors.accent),
+              icon: Icon(Icons.crop, color: AppColors.accent),
               label: Text(
                 'Crop (square)',
                 style: AppTypography.label.copyWith(color: AppColors.accent),
@@ -1425,7 +1431,7 @@ class _PhotoSheet extends ConsumerWidget {
             ),
           TextButton.icon(
             onPressed: () => Navigator.pop(context, 'remove'),
-            icon: const Icon(Icons.delete_outline, color: AppColors.error),
+            icon: Icon(Icons.delete_outline, color: AppColors.error),
             label: Text(
               'Remove',
               style: AppTypography.label.copyWith(color: AppColors.error),
@@ -1450,7 +1456,7 @@ class _Problem extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off, size: 48, color: AppColors.textMuted),
+            Icon(Icons.cloud_off, size: 48, color: AppColors.textMuted),
             const SizedBox(height: AppSpacing.x3),
             Text(text, style: AppTypography.body, textAlign: TextAlign.center),
             if (onRetry != null) ...[
@@ -1566,3 +1572,15 @@ Future<void> cropSpaceBase(
     );
   }
 }
+
+/// [SecondaryButton] with [PrimaryButton]'s constructor shape, so a call site can pick
+/// either by emphasis.
+Widget _secondary({
+  Key? key,
+  required String label,
+  VoidCallback? onPressed,
+  bool loading = false,
+  IconData? icon,
+  bool fullWidth = true,
+}) =>
+    SecondaryButton(key: key, label: label, onPressed: onPressed, icon: icon, fullWidth: fullWidth);

@@ -28,8 +28,12 @@ class _SamplePackSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(AppSpacing.screen, AppSpacing.x4,
-            AppSpacing.screen, AppSpacing.x4),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.screen,
+          AppSpacing.x4,
+          AppSpacing.screen,
+          AppSpacing.x4,
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -47,15 +51,16 @@ class _SamplePackSheet extends StatelessWidget {
             const SizedBox(height: AppSpacing.x4),
             Text('Free sample packs', style: AppTypography.title),
             const SizedBox(height: AppSpacing.x1),
-            Text('Build a mosaic instantly — free to use for any purpose.',
-                style: AppTypography.caption),
+            Text(
+              'Build a mosaic instantly — free to use for any purpose.',
+              style: AppTypography.caption,
+            ),
             const SizedBox(height: AppSpacing.x4),
             Flexible(
               child: GridView.builder(
                 shrinkWrap: true,
                 padding: EdgeInsets.zero,
-                gridDelegate:
-                    const SliverGridDelegateWithFixedCrossAxisCount(
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   mainAxisSpacing: AppSpacing.x2,
                   crossAxisSpacing: AppSpacing.x2,
@@ -90,21 +95,24 @@ class _PackTile extends StatelessWidget {
       padding: const EdgeInsets.all(AppSpacing.x3),
       child: Row(
         children: [
-          Text(pack.emoji, style: const TextStyle(fontSize: 24)),
-          const SizedBox(width: AppSpacing.x2),
+          // No emoji (Pro tool look, same as the web picker): name + description.
           Expanded(
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(pack.label,
-                    style: AppTypography.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
-                Text(pack.description,
-                    style: AppTypography.caption,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis),
+                Text(
+                  pack.label,
+                  style: AppTypography.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  pack.description,
+                  style: AppTypography.caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ],
             ),
           ),

@@ -74,8 +74,8 @@ class _SplashScreenState extends State<SplashScreen>
                     child: Text(
                       'Imagia',
                       style: AppTypography.display.copyWith(
-                        fontSize: 34,
-                        letterSpacing: 0.5,
+                        fontSize: 36,
+                        letterSpacing: -1,
                       ),
                     ),
                   ),
@@ -88,8 +88,8 @@ class _SplashScreenState extends State<SplashScreen>
                     child: Text(
                       'Made of moments.',
                       style: AppTypography.body.copyWith(
-                        color: AppColors.accent,
-                        letterSpacing: 1.2,
+                        color: AppColors.textSecondary,
+                        letterSpacing: 0.2,
                       ),
                     ),
                   ),

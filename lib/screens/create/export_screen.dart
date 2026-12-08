@@ -138,17 +138,28 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
   Widget build(BuildContext context) {
     final render = ref.watch(renderControllerProvider);
     ref.listen(renderControllerProvider, (prev, next) {
-      if (prev?.phase != RenderPhase.completed && next.phase == RenderPhase.completed) {
-        trackFunnel(ref, 'export_done', mode: ref.read(studioControllerProvider).settings.mosaicMode);
+      if (prev?.phase != RenderPhase.completed &&
+          next.phase == RenderPhase.completed) {
+        trackFunnel(
+          ref,
+          'export_done',
+          mode: ref.read(studioControllerProvider).settings.mosaicMode,
+        );
       }
     });
 
     return Scaffold(
       appBar: AppBar(title: const Text('Export')),
       body: SafeArea(
+        top: false,
         child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.x6),
-          child: Center(child: _body(render)),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screen,
+            AppSpacing.x4,
+            AppSpacing.screen,
+            AppSpacing.x4,
+          ),
+          child: _body(render),
         ),
       ),
     );
@@ -159,12 +170,16 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       case RenderPhase.completed:
         final result = render.result!;
         return Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.check_circle, color: AppColors.success, size: 64),
-            const SizedBox(height: AppSpacing.x4),
-            Text('Your mosaic is ready', style: AppTypography.title),
-            const SizedBox(height: AppSpacing.x6),
+            Expanded(
+              child: _Status(
+                icon: Icons.check_rounded,
+                tone: AppColors.success,
+                title: 'Your mosaic is ready',
+                subtitle: 'Full resolution, ready to print or share.',
+              ),
+            ),
             PrimaryButton(
               label: 'Save to Photos',
               icon: Icons.download,
@@ -173,7 +188,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   ? null
                   : () => _save(result.downloadUrl, result.fileName),
             ),
-            const SizedBox(height: AppSpacing.x3),
+            const SizedBox(height: AppSpacing.x2),
             SecondaryButton(
               label: 'Share',
               icon: Icons.ios_share,
@@ -181,7 +196,7 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
                   ? null
                   : () => _share(result.downloadUrl, result.fileName),
             ),
-            const SizedBox(height: AppSpacing.x3),
+            const SizedBox(height: AppSpacing.x2),
             TextButton(
               onPressed: () => context.go('/'),
               child: Text(
@@ -195,18 +210,16 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
         );
       case RenderPhase.failed:
         return Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Icon(Icons.error_outline, color: AppColors.error, size: 64),
-            const SizedBox(height: AppSpacing.x4),
-            Text(
-              render.error ?? 'Render failed',
-              textAlign: TextAlign.center,
-              style: AppTypography.body.copyWith(
-                color: AppColors.textSecondary,
+            Expanded(
+              child: _Status(
+                icon: Icons.priority_high_rounded,
+                tone: AppColors.error,
+                title: 'Something went wrong',
+                subtitle: render.error ?? 'Render failed',
               ),
             ),
-            const SizedBox(height: AppSpacing.x6),
             PrimaryButton(
               label: 'Try again',
               onPressed: () =>
@@ -217,27 +230,81 @@ class _ExportScreenState extends ConsumerState<ExportScreen> {
       default:
         // Sync render: the server holds the request open for the whole render,
         // so there's no progress to poll — show an indeterminate indicator.
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              render.message.isEmpty ? 'Rendering…' : render.message,
-              textAlign: TextAlign.center,
-              style: AppTypography.title,
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 320),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  render.message.isEmpty ? 'Rendering…' : render.message,
+                  textAlign: TextAlign.center,
+                  style: AppTypography.title,
+                ),
+                const SizedBox(height: AppSpacing.x2),
+                Text(
+                  'High-resolution mosaics can take a minute.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.caption.copyWith(fontSize: 14),
+                ),
+                const SizedBox(height: AppSpacing.x6),
+                const SizedBox(
+                  width: double.infinity,
+                  child: AppIndeterminateBar(),
+                ),
+              ],
             ),
-            const SizedBox(height: AppSpacing.x2),
-            Text(
-              'High-resolution mosaics can take a minute.',
-              textAlign: TextAlign.center,
-              style: AppTypography.caption,
-            ),
-            const SizedBox(height: AppSpacing.x6),
-            const SizedBox(
-              width: double.infinity,
-              child: AppIndeterminateBar(),
-            ),
-          ],
+          ),
         );
     }
+  }
+}
+
+/// Centred outcome: a soft tinted badge, a large title and one line.
+class _Status extends StatelessWidget {
+  const _Status({
+    required this.icon,
+    required this.tone,
+    required this.title,
+    required this.subtitle,
+  });
+  final IconData icon;
+  final Color tone;
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: tone.withValues(alpha: 0.14),
+            ),
+            child: Icon(icon, size: 36, color: tone),
+          ),
+          const SizedBox(height: AppSpacing.x6),
+          Text(
+            title,
+            style: AppTypography.largeTitle,
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: AppSpacing.x2),
+          Text(
+            subtitle,
+            textAlign: TextAlign.center,
+            style: AppTypography.body.copyWith(
+              color: AppColors.textSecondary,
+              fontSize: 15,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

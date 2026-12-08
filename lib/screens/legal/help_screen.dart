@@ -4,6 +4,7 @@ import '../../core/config.dart';
 import '../../theme/app_colors.dart';
 import '../../theme/app_spacing.dart';
 import '../../theme/app_typography.dart';
+import '../../widgets/segmented_selector.dart' show SectionLabel;
 import '../../widgets/app_card.dart';
 
 /// "How it works" + FAQ. Content mirrors the web landing FAQ so the guidance
@@ -101,7 +102,7 @@ class HelpScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.all(AppSpacing.screen),
           children: [
-            Text('Make a photo mosaic', style: AppTypography.title),
+            Text('Make a photo mosaic', style: AppTypography.largeTitle),
             const SizedBox(height: AppSpacing.x1),
             Text(
               'A picture built from hundreds of your own photos.',
@@ -116,7 +117,7 @@ class HelpScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, style: AppTypography.label),
+                      Text(title, style: AppTypography.label.copyWith(fontWeight: FontWeight.w600, fontSize: 15)),
                       const SizedBox(height: AppSpacing.x1),
                       Text(
                         body,
@@ -130,7 +131,7 @@ class HelpScreen extends StatelessWidget {
               ),
             ],
             const SizedBox(height: AppSpacing.x6),
-            Text('FAQ', style: AppTypography.label),
+            const SectionLabel('Frequently asked'),
             const SizedBox(height: AppSpacing.x2),
             for (final (q, a) in _faqs)
               Theme(

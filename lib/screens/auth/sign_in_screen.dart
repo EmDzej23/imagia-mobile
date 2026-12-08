@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/material.dart';
+
+import 'auth_widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
@@ -15,7 +17,6 @@ import '../../theme/app_typography.dart';
 import '../../widgets/app_text_field.dart';
 import '../../widgets/primary_button.dart';
 import 'verify_email_screen.dart';
-import '../../widgets/secondary_button.dart';
 import '../onboarding/onboarding_screen.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
@@ -109,19 +110,31 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.x6),
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.x6,
+              vertical: AppSpacing.x8,
+            ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Imagia', style: AppTypography.display),
-                const SizedBox(height: AppSpacing.x2),
-                Text(
-                  'Sign in to build mosaics.',
-                  style: AppTypography.body.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
+                const AuthBrandHeader(
+                  title: 'Welcome to Imagia',
+                  subtitle: 'Sign in to build and keep your mosaics.',
                 ),
                 const SizedBox(height: AppSpacing.x8),
+                if (Platform.isIOS) ...[
+                  SignInWithAppleButton(
+                    onPressed: _busy ? () {} : _signInApple,
+                    style: SignInWithAppleButtonStyle.white,
+                    height: AppSpacing.button,
+                    borderRadius: BorderRadius.circular(AppRadius.field),
+                  ),
+                  const SizedBox(height: AppSpacing.x3),
+                ],
+                GoogleButton(onPressed: _busy ? null : _signInGoogle),
+                const SizedBox(height: AppSpacing.x6),
+                const OrDivider(),
+                const SizedBox(height: AppSpacing.x6),
                 AppTextField(
                   label: 'Email',
                   controller: _email,
@@ -159,30 +172,21 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                   loading: _busy,
                   onPressed: _busy ? null : _signInEmail,
                 ),
-                const SizedBox(height: AppSpacing.x3),
-                if (Platform.isIOS) ...[
-                  SignInWithAppleButton(
-                    onPressed: _busy ? () {} : _signInApple,
-                    style: SignInWithAppleButtonStyle.white,
-                    height: 48,
-                    borderRadius: BorderRadius.circular(AppRadius.control),
-                  ),
-                  const SizedBox(height: AppSpacing.x3),
-                ],
-                SecondaryButton(
-                  label: 'Continue with Google',
-                  icon: Icons.g_mobiledata,
-                  onPressed: _busy ? null : _signInGoogle,
-                ),
-                const SizedBox(height: AppSpacing.x6),
-                TextButton(
-                  onPressed: _busy ? null : () => context.push('/sign-up'),
-                  child: Text(
-                    'Create an account',
-                    style: AppTypography.label.copyWith(
-                      color: AppColors.primaryBright,
+                const SizedBox(height: AppSpacing.x4),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      'New to Imagia?',
+                      style: AppTypography.label.copyWith(
+                        color: AppColors.textSecondary,
+                      ),
                     ),
-                  ),
+                    TextButton(
+                      onPressed: _busy ? null : () => context.push('/sign-up'),
+                      child: const Text('Create an account'),
+                    ),
+                  ],
                 ),
               ],
             ),

@@ -40,8 +40,14 @@ class AppTextField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: AppTypography.caption),
-        const SizedBox(height: AppSpacing.x1),
+        Text(
+          label,
+          style: AppTypography.caption.copyWith(
+            fontWeight: FontWeight.w500,
+            color: AppColors.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 6),
         TextField(
           controller: controller,
           obscureText: obscureText,
@@ -54,7 +60,7 @@ class AppTextField extends StatelessWidget {
           textCapitalization: textCapitalization,
           onSubmitted: onSubmitted,
           style: AppTypography.body,
-          cursorColor: AppColors.primaryBright,
+          cursorColor: AppColors.accent,
           decoration: InputDecoration(
             hintText: hintText,
             hintStyle: AppTypography.body.copyWith(color: AppColors.textMuted),
@@ -62,10 +68,10 @@ class AppTextField extends StatelessWidget {
             fillColor: AppColors.surface,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: AppSpacing.x4,
-              vertical: AppSpacing.x3,
+              vertical: 15,
             ),
             enabledBorder: _border(AppColors.border),
-            focusedBorder: _border(AppColors.primaryBright),
+            focusedBorder: _border(AppColors.accent, width: 1.5),
             disabledBorder: _border(AppColors.border),
           ),
         ),
@@ -73,8 +79,9 @@ class AppTextField extends StatelessWidget {
     );
   }
 
-  OutlineInputBorder _border(Color color) => OutlineInputBorder(
-        borderRadius: BorderRadius.circular(AppRadius.control),
-        borderSide: BorderSide(color: color),
+  OutlineInputBorder _border(Color color, {double width = 1}) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppRadius.field),
+        borderSide: BorderSide(color: color, width: width),
       );
 }

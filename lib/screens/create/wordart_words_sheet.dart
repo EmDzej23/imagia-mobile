@@ -8,7 +8,7 @@ import '../../wordart/parse_texts.dart';
 import '../../wordart/starter_words.dart';
 
 /// Amber for word-art warnings (too-long phrase, duplicates).
-const Color _warn = Color(0xFFF2D28B);
+Color get _warn => AppColors.warning;
 
 /// `base` plus the phrases of `add` it doesn't have yet (case-insensitive), in order.
 List<String> _merge(List<String> base, Iterable<String> add) {
@@ -272,7 +272,7 @@ class _WordsSheetState extends State<_WordsSheet> {
                       ),
                       IconButton(
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.close,
                           color: AppColors.textSecondary,
                         ),
@@ -333,7 +333,7 @@ class _WordsSheetState extends State<_WordsSheet> {
                               borderRadius: BorderRadius.circular(
                                 AppRadius.control,
                               ),
-                              borderSide: const BorderSide(
+                              borderSide: BorderSide(
                                 color: AppColors.border,
                               ),
                             ),
@@ -466,13 +466,13 @@ class _WordsSheetState extends State<_WordsSheet> {
                         ActionChip(
                           onPressed: () => _addTheme(theme),
                           label: Text(
-                            '${theme.emoji} ${theme.label}',
+                            theme.label,
                             style: AppTypography.caption.copyWith(
                               color: AppColors.textPrimary,
                             ),
                           ),
                           backgroundColor: AppColors.background,
-                          side: const BorderSide(color: AppColors.border),
+                          side: BorderSide(color: AppColors.border),
                           visualDensity: VisualDensity.compact,
                         ),
                     ],
@@ -482,7 +482,7 @@ class _WordsSheetState extends State<_WordsSheet> {
             ),
             // Footer
             Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: AppColors.border)),
               ),
               padding: EdgeInsets.fromLTRB(
@@ -494,7 +494,7 @@ class _WordsSheetState extends State<_WordsSheet> {
                     (keyboard > 0 ? 0 : MediaQuery.paddingOf(context).bottom),
               ),
               child: PrimaryButton(
-                label: changed ? '✨ Show in picture' : 'Done',
+                label: changed ? 'Show in picture' : 'Done',
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ),
@@ -553,7 +553,7 @@ class _WordsSheetState extends State<_WordsSheet> {
                         child: Row(
                           children: [
                             if (tooLong) ...[
-                              const Icon(
+                              Icon(
                                 Icons.warning_amber_rounded,
                                 size: 16,
                                 color: _warn,

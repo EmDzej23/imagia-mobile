@@ -272,6 +272,25 @@ class StudioController extends Notifier<StudioState> {
   int _planToken = 0;
   int _restoreToken = 0;
 
+  /// Saved photos of the open project that could not be loaded this time (a network
+  /// blip, or a HEIC the server can't preview). They are NOT dropped: every save writes
+  /// the whole tile list, and the server deletes what is missing from it — including the
+  /// group space's photos (2026-12-13: 6 HEICs vanished from a space this way). They are
+  /// saved back as they were, and the next open tries them again. Same rule as the web
+  /// studio's keepUnloadedTile. Tied to the project id, so another project never gets them.
+  ({String projectId, List<ProjectTileRef> refs})? _unloadedTiles;
+
+  /// The tile list to save: the loaded tiles plus the ones that could not be loaded.
+  List<ProjectTileRef> _tilesToSave() {
+    final loaded = [
+      for (final t in state.tiles) ProjectTileRef(t.blobUrl, t.filename, tileId: t.id),
+    ];
+    final kept = _unloadedTiles;
+    if (kept == null || kept.projectId != state.currentProjectId) return loaded;
+    final have = {for (final t in loaded) t.blobUrl};
+    return [...loaded, ...kept.refs.where((r) => !have.contains(r.blobUrl))];
+  }
+
   @override
   StudioState build() {
     ref.onDispose(() {
@@ -711,9 +730,15 @@ class StudioController extends Notifier<StudioState> {
 
   /// Builds the full-quality plan on-device (layout + match + SA in an isolate).
   Future<void> buildPlan() async {
+    // Collage has no tile plan (it lays its own pile, see lib/collage/) — but its photos
+    // must still be saved. Adding / removing photos only reaches here, so without this a
+    // collage was saved only once a setting changed (2026-12-12: 4 of 18 app collage
+    // users who clicked Download had no project). _autoSaveProject skips an empty one.
+    if (state.settings.mosaicMode == 'collage') {
+      _scheduleAutoSave();
+      return;
+    }
     if (!state.canPlan) return;
-    // Collage has no tile plan (it lays its own pile, see lib/collage/).
-    if (state.settings.mosaicMode == 'collage') return;
     final token = ++_planToken;
     state = state.copyWith(isPlanning: true, error: null);
     final clock = Stopwatch()..start();
@@ -792,10 +817,7 @@ class StudioController extends Notifier<StudioState> {
     // Tile modes need a tile set to be worth saving; tile-less modes persist
     // base + settings + word-art phrases only (they have no tiles).
     if (!isTileless && state.tiles.isEmpty) return;
-    final tiles =
-        state.tiles
-            .map((t) => ProjectTileRef(t.blobUrl, t.filename, tileId: t.id))
-            .toList();
+    final tiles = _tilesToSave();
     final api = ref.read(projectsApiProvider);
     final id = state.currentProjectId;
     try {
@@ -860,10 +882,7 @@ class StudioController extends Notifier<StudioState> {
   Future<String?> saveProject(String name) async {
     final base = state.base;
     final api = ref.read(projectsApiProvider);
-    final tiles =
-        state.tiles
-            .map((t) => ProjectTileRef(t.blobUrl, t.filename, tileId: t.id))
-            .toList();
+    final tiles = _tilesToSave();
     final existingId = state.currentProjectId;
 
     if (existingId != null) {
@@ -916,6 +935,7 @@ class StudioController extends Notifier<StudioState> {
 
   Future<void> loadProject(String projectId) async {
     final token = ++_restoreToken;
+    _unloadedTiles = null;
     state = StudioState(
         settings: state.settings,
         isRestoring: true,
@@ -1054,6 +1074,11 @@ class StudioController extends Notifier<StudioState> {
       ]);
 
       if (token != _restoreToken) return; // cancelled — discard partial work
+      final unloaded = [
+        for (var i = 0; i < p.tiles.length; i++)
+          if (results[i] == null) p.tiles[i],
+      ];
+      _unloadedTiles = unloaded.isEmpty ? null : (projectId: projectId, refs: unloaded);
       state = state.copyWith(
           tiles: results.whereType<TileAsset>().toList(), isRestoring: false);
       await buildPlan();

@@ -4,7 +4,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'app_colors.dart';
 
-/// Account → Appearance. [system] (the default) follows the phone's light/dark setting.
+/// Account → Appearance. [dark] is the default (matches the store screenshots);
+/// [system] follows the phone's light/dark setting.
 enum AppThemeChoice { system, light, dark }
 
 const _key = 'ui_theme_v1';
@@ -15,10 +16,10 @@ Future<AppThemeChoice> loadThemeChoice([FlutterSecureStorage? storage]) async {
     final v = await (storage ?? const FlutterSecureStorage()).read(key: _key);
     return AppThemeChoice.values.firstWhere(
       (c) => c.name == v,
-      orElse: () => AppThemeChoice.system,
+      orElse: () => AppThemeChoice.dark,
     );
   } catch (_) {
-    return AppThemeChoice.system;
+    return AppThemeChoice.dark;
   }
 }
 
@@ -33,7 +34,7 @@ AppPalette paletteFor(AppThemeChoice choice, Brightness platform) =>
 
 /// Overridden in main.dart with the stored value.
 final initialThemeChoiceProvider = Provider<AppThemeChoice>(
-  (ref) => AppThemeChoice.system,
+  (ref) => AppThemeChoice.dark,
 );
 
 final themeChoiceProvider =

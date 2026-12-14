@@ -119,7 +119,11 @@ class RenderController extends Notifier<RenderUiState> {
       baseUrl: base.blobUrl,
       fileName: '${base.name}-mosaic.jpg',
       // …or the bought tier's size (Social / HD) — the server enforces the same cap.
-      outputLongSide: maxRes == null ? null : tierLongSide(_tier, TierFamily.photo, maxRes),
+      // Social / HD always ask for their own size, even when the server's max couldn't be
+      // read (null): the studio's output size (8000 wide) made portraits too tall for HD.
+      outputLongSide: maxRes != null
+          ? tierLongSide(_tier, TierFamily.photo, maxRes)
+          : (_tier == DownloadTier.ultra ? null : tierLongSide(_tier, TierFamily.photo, 1 << 30)),
       tier: _tier.wire,
     );
 

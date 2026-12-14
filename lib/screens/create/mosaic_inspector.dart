@@ -15,8 +15,9 @@ typedef MosaicWindowBaker = Future<ui.Image?> Function(Rect win, int outW, int o
 enum _Mode { whole, print, pixels }
 
 /// The paywall's "look before you buy" view of a photo mosaic (same as the web popup's
-/// inspector): the whole picture on a wall, a real-size patch of a [printCm] print, and
-/// 100% pixels of the paid file — draggable, with sharper copies of the photos baked in
+/// inspector): the whole picture on a wall, a real-size patch of a print (size picked
+/// with a slider from [printCm] up to [maxCm] / the file's 200 dpi size), and every
+/// pixel of the paid file ("Full detail") — draggable, with sharper copies of the photos baked in
 /// as they arrive ([sharperTiles] ticks).
 class MosaicInspector extends StatefulWidget {
   const MosaicInspector({
@@ -28,6 +29,7 @@ class MosaicInspector extends StatefulWidget {
     required this.sharperTiles,
     required this.cmPerLogicalPx,
     this.printCm = 80,
+    this.maxCm,
     this.words = false,
   });
 
@@ -45,7 +47,12 @@ class MosaicInspector extends StatefulWidget {
   final MosaicWindowBaker bake;
   final Listenable sharperTiles;
   final double cmPerLogicalPx;
+  /// Where the print view starts (long side, cm).
   final double printCm;
+
+  /// Cap for the print-size slider (the paywall's promise, e.g. HD "up to 80 cm");
+  /// never above the 200 dpi size. Null = the 200 dpi size (same as the web).
+  final double? maxCm;
 
   @override
   State<MosaicInspector> createState() => _MosaicInspectorState();
@@ -53,6 +60,9 @@ class MosaicInspector extends StatefulWidget {
 
 class _MosaicInspectorState extends State<MosaicInspector> {
   _Mode _mode = _Mode.whole;
+  /// The print size the real-size view shows (the slider). A new tier is a new
+  /// inspector (keyed by tier), so it starts again at [MosaicInspector.printCm].
+  late double _cm = widget.printCm;
   late Offset _centre = Offset(widget.planSize.width / 2, widget.planSize.height * 0.42);
   Size _view = Size.zero; // logical
   /// Device px per logical px (set every build) — "100%" is one file pixel per DEVICE
@@ -102,7 +112,27 @@ class _MosaicInspectorState extends State<MosaicInspector> {
       ? math.min(_planLong / _fileLong * (_dpr / math.min(_dpr, 2.0)), _printBpl / _pixelsPastPrint)
       : _printBpl;
 
-  double get _printBpl => _planLong / widget.printCm * widget.cmPerLogicalPx;
+  double get _printBpl => _planLong / _cm * widget.cmPerLogicalPx;
+
+  /// The slider's top: the biggest print the file stays sharp at (200 dpi), rounded
+  /// down to 10 cm, capped by [MosaicInspector.maxCm]; never below the start.
+  double get _maxCm {
+    final at200 = ((_fileLong / 200) * 2.54 / 10).floor() * 10.0;
+    return math.max(widget.printCm, math.min(widget.maxCm ?? double.infinity, at200));
+  }
+
+  void _setCm(double v) {
+    final cm = (v / 10).round() * 10.0;
+    final c = cm.clamp(widget.printCm, _maxCm).toDouble();
+    if (c == _cm) return;
+    setState(() {
+      _cm = c;
+      _clampCentre();
+    });
+    // The old buffer is shown scaled meanwhile; a sharp one follows once the slider rests.
+    _settle?.cancel();
+    _settle = Timer(const Duration(milliseconds: 120), _bakeBuffer);
+  }
 
   /// "100%" is never shallower than the print view: at least this much deeper (same as the web).
   static const double _pixelsPastPrint = 1.1;
@@ -218,7 +248,7 @@ class _MosaicInspectorState extends State<MosaicInspector> {
     }
     final f = widget.fileSize;
     final dims = f == null ? 'full-resolution' : '${_fmt(f.width)} × ${_fmt(f.height)} px';
-    final dpi = (_fileLong / (widget.printCm / 2.54)).round();
+    final dpi = (_fileLong / (_cm / 2.54)).round();
     // Below ~150 dpi a print this big looks soft — the view shows it honestly, and says
     // which sizes print sharp (Social is 3,000 px: ~95 dpi at 80 cm).
     final lowForPrint = dpi < 150;
@@ -227,9 +257,9 @@ class _MosaicInspectorState extends State<MosaicInspector> {
           ? 'Your file: $dims. Every word stays sharp — zoom in anywhere.'
           : 'Your file: $dims. Every tile is one of your photos.',
       _Mode.print => lowForPrint
-          ? 'Real size on a ${widget.printCm.round()} cm print (roughly; it depends on your screen) — only $dpi dpi at this size.'
-          : 'Real size on a ${widget.printCm.round()} cm print (roughly; it depends on your screen) — $dpi dpi, so it stays sharp even up close.',
-      _Mode.pixels => '100%: one pixel of your $dims file per screen point — the bigger the file, the deeper you can zoom.',
+          ? 'Real size on a ${_cm.round()} cm print (roughly; it depends on your screen) — only $dpi dpi at this size.'
+          : 'Real size on a ${_cm.round()} cm print (roughly; it depends on your screen) — $dpi dpi, so it stays sharp even up close.',
+      _Mode.pixels => 'Full detail: every pixel of your $dims file — the bigger the file, the more you can see.',
     };
     final height = math.min(440.0, math.max(240.0, MediaQuery.sizeOf(context).height * 0.42));
 
@@ -237,7 +267,7 @@ class _MosaicInspectorState extends State<MosaicInspector> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _Segments(
-          labels: ['Whole picture', '${widget.printCm.round()} cm print', '100% pixels'],
+          labels: ['Whole picture', '${_cm.round()} cm print', 'Full detail'],
           selected: _mode.index,
           onSelect: (i) => _setMode(_Mode.values[i]),
         ),
@@ -261,12 +291,44 @@ class _MosaicInspectorState extends State<MosaicInspector> {
             },
           ),
         ),
+        if (_mode == _Mode.print && _maxCm > widget.printCm) ...[
+          const SizedBox(height: 4),
+          Row(
+            children: [
+              Text('Print size', style: AppTypography.caption.copyWith(color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
+              Expanded(
+                child: SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    activeTrackColor: AppColors.accent,
+                    inactiveTrackColor: AppColors.surfaceRaised,
+                    thumbColor: AppColors.accent,
+                    overlayColor: AppColors.accent.withValues(alpha: 0.15),
+                    trackHeight: 3,
+                  ),
+                  child: Slider(
+                    min: widget.printCm,
+                    max: _maxCm,
+                    divisions: math.max(1, ((_maxCm - widget.printCm) / 10).round()),
+                    value: _cm.clamp(widget.printCm, _maxCm).toDouble(),
+                    onChanged: _setCm,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 56,
+                child: Text('${_cm.round()} cm',
+                    textAlign: TextAlign.right,
+                    style: AppTypography.caption.copyWith(color: AppColors.textPrimary, fontWeight: FontWeight.w600)),
+              ),
+            ],
+          ),
+        ],
         const SizedBox(height: 6),
         Text(info, style: AppTypography.caption.copyWith(color: AppColors.textMuted)),
         if (_mode == _Mode.print && lowForPrint) ...[
           const SizedBox(height: 4),
           Text(
-            'This size is made for phones and social media. For a sharp ${widget.printCm.round()} cm print, choose HD or Ultra HD.',
+            'This size is made for phones and social media. For a sharp ${_cm.round()} cm print, choose HD or Ultra HD.',
             style: AppTypography.caption.copyWith(color: AppColors.accent, fontWeight: FontWeight.w600),
           ),
         ],

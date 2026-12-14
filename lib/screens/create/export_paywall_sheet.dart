@@ -620,10 +620,11 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
     required List<(String, bool)> perks,
     required bool rich,
   }) {
-    // The real-size view: a fixed print size per download size (same as the web).
+    // The real-size view starts at a print size per download size; a slider goes up to
+    // the file's 200 dpi size — HD only to its card's "up to 80 cm" (same as the web).
     final printCm = switch (_tier) {
       DownloadTier.social => 35.0,
-      DownloadTier.hd => 70.0,
+      DownloadTier.hd => 60.0,
       DownloadTier.ultra => 100.0,
     };
     return SingleChildScrollView(
@@ -652,6 +653,7 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
               sharperTiles: _hr!.version,
               cmPerLogicalPx: _cmPerLogicalPx,
               printCm: printCm,
+              maxCm: _tier == DownloadTier.hd ? 80.0 : null,
             ),
           ] else if (_wordArt && _waLayout != null) ...[
             // Same "look before you buy" view as the web popup: whole picture, real-size
@@ -665,6 +667,7 @@ class _ExportPaywallState extends ConsumerState<_ExportPaywall> {
               sharperTiles: _noSharper,
               cmPerLogicalPx: _cmPerLogicalPx,
               printCm: printCm,
+              maxCm: _tier == DownloadTier.hd ? 80.0 : null,
               words: true,
             ),
           ] else if ((_mode == 'ancient' || _mode == 'ancient-curved') &&

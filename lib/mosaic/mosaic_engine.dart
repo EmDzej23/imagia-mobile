@@ -380,6 +380,7 @@ SlimMosaicPlan _toSlim(
     baseBlur: settings.baseBlur,
     outputSaturation: settings.outputSaturation,
     tileRecolor: settings.tileRecolor,
+    tileShading: settings.tileShading,
     look: settings.look,
     // Square cells are ambiguous about which part of a non-square tile to keep — anchor
     // portrait tiles to the top (faces) and leave landscape tiles centred.

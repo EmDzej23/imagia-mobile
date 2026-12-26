@@ -119,6 +119,9 @@ Rect centerCropSrc(
 /// cells snap OUTWARD to whole pixels, as the web's renderPreviewToCanvas does — the
 /// recolour runs over those exact rects. Returns the cells to recolour (rects, and
 /// honeycomb / cube cells with their exact-shape masks).
+/// Rounding tolerance (canvas px) for cell edges in [drawPlanWindow].
+const double _edgeEps = 1e-4;
+
 List<RecolorCell> drawPlanWindow(
   Canvas canvas,
   SlimMosaicPlan plan,
@@ -179,8 +182,13 @@ List<RecolorCell> drawPlanWindow(
       if (rc != null) cells.add(rc);
       continue;
     }
-    final dx = x.floorToDouble(), dy = y.floorToDouble();
-    final dw = (x + w).ceilToDouble() - dx, dh = (y + h).ceilToDouble() - dy;
+    // Edges snapped with a small tolerance (web parity, lib/mosaic/render.ts EDGE_EPS):
+    // a cell ending at 373.99999 and its neighbour starting at 374 must agree on pixel
+    // 374, or column 373 is drawn by one tile but recoloured by neither — a thin light
+    // line through the mosaic.
+    final dx = (x + _edgeEps).floorToDouble(), dy = (y + _edgeEps).floorToDouble();
+    final dw = (x + w - _edgeEps).ceilToDouble() - dx,
+        dh = (y + h - _edgeEps).ceilToDouble() - dy;
     final rect = Rect.fromLTWH(dx, dy, dw, dh);
     if (img == null) {
       // Missing tile: its region's colour, like the web (never a transparent gap).
@@ -204,10 +212,10 @@ List<RecolorCell> drawPlanWindow(
     // owns after drawing. The mosaic's outer edge keeps the full cell.
     final rx1 = p.x + p.width >= plan.baseWidth - 1e-6
         ? dx + dw
-        : (x + w).floorToDouble();
+        : (x + w + _edgeEps).floorToDouble();
     final ry1 = p.y + p.height >= plan.baseHeight - 1e-6
         ? dy + dh
-        : (y + h).floorToDouble();
+        : (y + h + _edgeEps).floorToDouble();
     if (rx1 > dx && ry1 > dy) {
       cells.add(
         RecolorCell(x: dx, y: dy, w: rx1 - dx, h: ry1 - dy, avg: avg, grid: p.regionGrid),

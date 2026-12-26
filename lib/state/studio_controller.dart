@@ -712,18 +712,21 @@ class StudioController extends Notifier<StudioState> {
       {double? tintStrength,
       double? baseBlur,
       double? outputSaturation,
-      double? tileRecolor}) {
+      double? tileRecolor,
+      double? tileShading}) {
     final settings = state.settings.copyWith(
         tintStrength: tintStrength,
         baseBlur: baseBlur,
         outputSaturation: outputSaturation,
-        tileRecolor: tileRecolor);
+        tileRecolor: tileRecolor,
+        tileShading: tileShading);
     final plan = state.plan;
     if (plan != null) {
       if (tintStrength != null) plan.tintStrength = tintStrength;
       if (baseBlur != null) plan.baseBlur = baseBlur;
       if (outputSaturation != null) plan.outputSaturation = outputSaturation;
       if (tileRecolor != null) plan.tileRecolor = tileRecolor;
+      if (tileShading != null) plan.tileShading = tileShading;
     }
     state = state.copyWith(settings: settings);
   }

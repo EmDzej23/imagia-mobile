@@ -73,6 +73,7 @@ class CellRecolorCache extends ChangeNotifier {
     final key = Object.hash(
       plan,
       tileRecolor,
+      plan.tileShading,
       outputSaturation,
       tintStrength,
       identityHashCode(overlay),
@@ -359,6 +360,7 @@ class CellRecolorCache extends ChangeNotifier {
       strength,
       overlay != null ? 1.0 : sat,
       overlay != null ? 'none' : plan.look,
+      plan.tileShading,
     );
     if (_disposed || key != _key) return leftOver;
     final buffer = await ui.ImmutableBuffer.fromUint8List(out);
@@ -455,9 +457,11 @@ Future<Uint8List> _recolorOffThread(
   double strength,
   double sat,
   String look,
+  double shading,
 ) {
   return Isolate.run(() {
-    applyLocalRecolor(data, w, h, cells, strength, outputSaturation: sat);
+    // Recolour version 4 (recolor_v4.dart) — what this build sends to the server.
+    applyLocalRecolor(data, w, h, cells, strength, outputSaturation: sat, v4Shading: shading);
     applyLookToPixels(data, 4, look); // after the grade, like the web
     return data;
   });

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' show ColorFilter;
 
 import 'types.dart';
+import 'recolor_v4.dart' show defaultTileShading;
 
 /// Dart port of `foto-mozaik/lib/mosaic/shared.ts` (pure math + helpers).
 /// Browser-only helpers (isMobileDevice, yieldToMain, debug timing) are omitted.
@@ -155,6 +156,7 @@ MosaicSettings defaultSettings() => MosaicSettings(
   maxBlockSize: 10,
   tintStrength: newProjectTintStrength,
   tileRecolor: 1,
+  tileShading: defaultTileShading,
   baseBlur: 1,
   colorBoost: 1.0,
   autoContrast: 0,
@@ -308,6 +310,7 @@ MosaicSettings sanitizeSettings(MosaicSettings input) {
       maxOutputSaturation,
     ),
     tileRecolor: clampD(input.tileRecolor, 0, 1),
+    tileShading: clampD(input.tileShading, 0, 1),
     shapeMatch: clampD(input.shapeMatch, 0, 5),
     repeatSpacing: input.repeatSpacing.clamp(0, 3),
     optimalPlacement: input.optimalPlacement,

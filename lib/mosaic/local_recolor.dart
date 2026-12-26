@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'hexagon.dart' show hexFromRect;
+import 'recolor_v4.dart' show recolorCellV4;
 import 'rhombille.dart' show faceShade;
 import 'tile_recolor.dart'
     show chromaScale, effectiveRecolorStrength, tileToning, toneChroma, toneMatrix;
@@ -173,9 +174,41 @@ void applyLocalRecolor(
   double strength, {
   double detail = localDetail,
   double outputSaturation = 1,
+
+  /// Recolour version 4 (recolor_v4.dart) with this "Shading inside tiles"; null = the
+  /// version 3 maths below (kept for the live group screen).
+  double? v4Shading,
 }) {
   final s0 = strength.clamp(0.0, 1.0);
-  if (s0 > 0 && cells.isNotEmpty) {
+  if (s0 > 0 && cells.isNotEmpty && v4Shading != null) {
+    // Same order as the web (by top row, stable); each cell recoloured once.
+    final entries = <(RecolorCell, int, int)>[];
+    for (var i = 0; i < cells.length; i++) {
+      final c = cells[i];
+      final top = math.max(0, c.y.floor()),
+          bottom = math.min(height, (c.y + c.h).ceil());
+      if (bottom > top && c.x < width && c.x + c.w > 0) entries.add((c, top, i));
+    }
+    entries.sort((a, b) => a.$2 != b.$2 ? a.$2 - b.$2 : a.$3 - b.$3);
+    for (final e in entries) {
+      final c = e.$1;
+      final x0 = math.max(0, c.x.floor()), x1 = math.min(width, (c.x + c.w).ceil());
+      final y0 = math.max(0, c.y.floor()), y1 = math.min(height, (c.y + c.h).ceil());
+      if (x1 <= x0 || y1 <= y0) continue;
+      final sh = c.shade;
+      final g = c.grid;
+      final photo = g == null
+          ? null
+          : (sh == 1 ? g : [for (var q = 0; q < g.length; q++) g[q] * sh]);
+      final mask = c.mask;
+      recolorCellV4(
+        data, width, 4, 0, x0, y0, x1, y1, c.x, c.y, c.w, c.h,
+        [c.avg[0] * sh, c.avg[1] * sh, c.avg[2] * sh],
+        photo, s0, v4Shading,
+        contains: mask == null ? null : mask.contains,
+      );
+    }
+  } else if (s0 > 0 && cells.isNotEmpty) {
     final toning = tileToning(s0);
     final m = toneMatrix(toning.saturation);
     final t = _TermTables(m);

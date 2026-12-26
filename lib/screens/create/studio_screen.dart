@@ -1984,6 +1984,18 @@ class _StudioScreenState extends ConsumerState<StudioScreen>
                           onChanged: (v) =>
                               _controller.updateRenderParam(tileRecolor: v),
                         ),
+                        // How much of the photo's light/colour pattern inside
+                        // each cell the tile follows (recolor_v4.dart; web
+                        // "Shading inside tiles", default 0.6).
+                        LabeledSlider(
+                          label: 'Shading inside tiles',
+                          value: settings.tileShading,
+                          min: 0,
+                          max: 1,
+                          valueLabel: settings.tileShading.toStringAsFixed(2),
+                          onChanged: (v) =>
+                              _controller.updateRenderParam(tileShading: v),
+                        ),
                         LabeledSlider(
                           label: 'Saturation',
                           value: settings.outputSaturation,

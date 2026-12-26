@@ -64,6 +64,8 @@ Future<ui.Image?> bakeMosaicWindow({
   // 2. Recolour (+ the grade when nothing is drawn in between), off the UI thread.
   final tinted = tintStrength > 0 && overlay != null;
   final strength = tileRecolor, sat = tinted ? 1.0 : outputSaturation;
+  // Recolour version 4 (recolor_v4.dart) — what this build sends to the server.
+  final shading = plan.tileShading;
   // The look (looks.dart) goes over the finished, graded picture — right here when
   // nothing is drawn after the grade, else after the tint below. Web order.
   final look = tinted ? 'none' : plan.look;
@@ -77,6 +79,7 @@ Future<ui.Image?> bakeMosaicWindow({
       cells,
       strength,
       outputSaturation: sat,
+      v4Shading: shading,
     );
     applyLookToPixels(input, 4, look);
     out = input;
@@ -89,6 +92,7 @@ Future<ui.Image?> bakeMosaicWindow({
         cells,
         strength,
         outputSaturation: sat,
+        v4Shading: shading,
       );
       applyLookToPixels(input, 4, look);
       return input;
@@ -190,6 +194,7 @@ class HrRecolorCache extends ChangeNotifier {
     final key = Object.hash(
       plan,
       tileRecolor,
+      plan.tileShading,
       outputSaturation,
       tintStrength,
       overlay,
@@ -395,6 +400,7 @@ class _RecoloredMosaicViewState extends State<RecoloredMosaicView> {
   Object get _content => Object.hash(
     widget.plan,
     widget.tileRecolor,
+    widget.plan.tileShading,
     widget.outputSaturation,
     widget.tintStrength,
     widget.overlay,

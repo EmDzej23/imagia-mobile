@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'recolor_v4.dart' show defaultTileShading;
 
 /// Dart port of `foto-mozaik/lib/mosaic/types.ts`.
 ///
@@ -212,6 +213,7 @@ class MosaicSettings {
     this.collageCuts,
     this.outputSaturation = 1.1,
     this.tileRecolor = 1,
+    this.tileShading = defaultTileShading,
     this.shapeMatch = 0.5,
     this.repeatSpacing = 2,
     this.optimalPlacement = true,
@@ -319,6 +321,11 @@ class MosaicSettings {
   /// tile_recolor.dart). Render-only, like tint. Mirrors web `MosaicSettings.tileRecolor`.
   double tileRecolor;
 
+  /// "Shading inside tiles" 0..1 (recolour version 4, recolor_v4.dart): how much of the
+  /// photo's light/colour pattern inside each cell the tile follows. Render-only.
+  /// Mirrors web `MosaicSettings.tileShading`; default 0.6.
+  double tileShading;
+
   /// Engine tuning, mirrors web `MosaicSettings` (hidden there too, not persisted):
   /// weight of the shape signal (`shapeDistance`), the no-repeat radius in cells
   /// (repeat_spacing.dart), and the global placement pass (optimal_placement.dart).
@@ -390,6 +397,7 @@ class MosaicSettings {
     Map<String, CollageCut>? collageCuts,
     double? outputSaturation,
     double? tileRecolor,
+    double? tileShading,
     double? shapeMatch,
     int? repeatSpacing,
     bool? optimalPlacement,
@@ -447,6 +455,7 @@ class MosaicSettings {
     collageCuts: collageCuts ?? this.collageCuts,
     outputSaturation: outputSaturation ?? this.outputSaturation,
     tileRecolor: tileRecolor ?? this.tileRecolor,
+    tileShading: tileShading ?? this.tileShading,
     shapeMatch: shapeMatch ?? this.shapeMatch,
     repeatSpacing: repeatSpacing ?? this.repeatSpacing,
     optimalPlacement: optimalPlacement ?? this.optimalPlacement,
@@ -511,6 +520,7 @@ class MosaicSettings {
     ),
     outputSaturation: (j['outputSaturation'] as num?)?.toDouble() ?? 1,
     tileRecolor: (j['tileRecolor'] as num?)?.toDouble() ?? 1,
+    tileShading: (j['tileShading'] as num?)?.toDouble() ?? defaultTileShading,
     shapeMatch: (j['shapeMatch'] as num?)?.toDouble() ?? 0.5,
     repeatSpacing: (j['repeatSpacing'] as num?)?.round() ?? 2,
     optimalPlacement: j['optimalPlacement'] as bool? ?? true,
@@ -571,6 +581,7 @@ class MosaicSettings {
       'collageCuts': collageCuts!.map((k, v) => MapEntry(k, v.toJson())),
     'outputSaturation': outputSaturation,
     'tileRecolor': tileRecolor,
+    'tileShading': tileShading,
     'fitLightToLibrary': fitLightToLibrary,
     if (look != 'none') 'look': look,
     if (saBudgetFactor != null) 'saBudgetFactor': saBudgetFactor,
@@ -952,6 +963,7 @@ class SlimMosaicPlan {
     this.hexagon = false,
     this.outputSaturation = 1.0,
     this.tileRecolor = 0,
+    this.tileShading = defaultTileShading,
     this.tileCrops = const {},
     this.look = 'none',
   });
@@ -988,6 +1000,9 @@ class SlimMosaicPlan {
   /// compositor, which applies the same transform, so the export matches the preview.
   double tileRecolor;
 
+  /// "Shading inside tiles" (see [MosaicSettings.tileShading]) — recolour version 4.
+  double tileShading;
+
   /// Per-tile manual crops, keyed by BASE tile id (see [TileCrop]). Overrides
   /// [cropPortraitTop] for the tiles listed; absent tiles keep the automatic crop.
   /// Travels to the server inside the plan, so the export is framed exactly as the
@@ -1009,10 +1024,12 @@ class SlimMosaicPlan {
     if (hexagon) 'hexagon': true,
     'outputSaturation': outputSaturation,
     if (tileRecolor > 0) 'tileRecolor': tileRecolor,
-    // Which recolour this build previews (3 = tile contrast kept, brightening uncapped,
-    // half the colour shift). The server keeps each older recolour for older builds:
-    // 2 = 1.10.9+57, nothing = ≤ 1.10.8+56.
-    'recolorVersion': 3,
+    'tileShading': tileShading,
+    // Which recolour this build previews: 4 = no fading, OKLab shift + "Shading inside
+    // tiles" (recolor_v4.dart, same as the web since 2026-12-24). The server keeps each
+    // older recolour for older builds: 3 = up to this one, 2 = 1.10.9+57, nothing =
+    // ≤ 1.10.8+56.
+    'recolorVersion': 4,
     if (look != 'none') 'look': look,
     // Omitted when empty — the server treats absent as "all automatic".
     if (tileCrops.isNotEmpty)
